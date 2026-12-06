@@ -1,0 +1,231 @@
+:root {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #120818;
+  color: #fff;
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.recap-root {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(18px, env(safe-area-inset-top)) 22px max(18px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.theme-intro { background: linear-gradient(165deg, #4b12ff, #ff2e93); }
+.theme-running { background: linear-gradient(165deg, #ff8a00, #ff3d2e 70%); }
+.theme-walking { background: linear-gradient(165deg, #86efac, #15803d); color: #052e16; }
+.theme-cycling { background: linear-gradient(165deg, #7dd3fc, #0369a1); }
+.theme-lifting { background: #111; color: #eaff8a; }
+.theme-steps { background: linear-gradient(165deg, #5eead4, #0f766e); color: #042f2e; }
+.theme-habits { background: linear-gradient(165deg, #fde047, #f59e0b); color: #1c1403; }
+.theme-sleep { background: linear-gradient(165deg, #1e1b4b, #6d28d9); }
+.theme-heart { background: linear-gradient(180deg, #000, #3f0a16); color: #ffd0d6; }
+.theme-persona { background: linear-gradient(165deg, #ff0844, #ff8a00); }
+.theme-share { background: #0b0b12; }
+
+.recap-progress {
+  display: flex;
+  gap: 4px;
+  position: relative;
+  z-index: 2;
+}
+
+.recap-progress span {
+  flex: 1;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.theme-walking .recap-progress span,
+.theme-steps .recap-progress span,
+.theme-habits .recap-progress span {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.recap-progress .is-on { background: currentColor; }
+
+.recap-sample {
+  position: relative;
+  z-index: 2;
+  margin: 12px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.recap-slide,
+.recap-upload {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto;
+  padding-bottom: 12px;
+}
+
+.recap-upload { justify-content: center; }
+
+.recap-kicker {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-family: Impact, "Arial Narrow", Haettenschweiler, sans-serif;
+  font-size: clamp(56px, 16vw, 92px);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 0.86;
+  text-transform: uppercase;
+}
+
+.recap-detail {
+  margin: 12px 0 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.recap-rows {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+}
+
+.recap-rows li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.theme-walking .recap-rows li,
+.theme-steps .recap-rows li,
+.theme-habits .recap-rows li {
+  border-top-color: rgba(0, 0, 0, 0.18);
+}
+
+.recap-line {
+  margin: 22px 0 0;
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+.recap-nav {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  max-width: 520px;
+  width: 100%;
+  margin: 8px auto 0;
+}
+
+.recap-nav button,
+.recap-file,
+.recap-text {
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 16px;
+  background: #fff;
+  color: #111;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.theme-walking .recap-nav button,
+.theme-steps .recap-nav button,
+.theme-habits .recap-nav button,
+.theme-lifting .recap-nav button {
+  background: #111;
+  color: #fff;
+}
+
+.recap-nav button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.recap-text {
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.recap-file {
+  display: inline-flex;
+  margin-top: 22px;
+  width: fit-content;
+}
+
+.recap-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.recap-help {
+  margin: 18px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  max-width: 42rem;
+}
+
+.recap-help a { color: inherit; }
+
+.recap-note {
+  position: relative;
+  z-index: 2;
+  margin: 12px auto 0;
+  max-width: 520px;
+  font-weight: 700;
+}
+
+.recap-hit {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 72px;
+  width: 28%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.recap-hit-back { left: 0; }
+.recap-hit-next { right: 0; width: 62%; }
+
+@media (max-width: 640px) {
+  h1 { font-size: 64px; }
+}

@@ -70,4 +70,12 @@ export default defineConfig({
     host: "0.0.0.0",
     port: parseInt(process.env.PORT || "8443"),
   },
+  build: {
+    rollupOptions: {
+      input: {
+        main: path.resolve(projectRoot, "index.html"),
+        recap: path.resolve(projectRoot, "recap/index.html"),
+      },
+    },
+  },
 });

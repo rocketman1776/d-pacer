@@ -95,7 +95,23 @@ function readActivity(obj: Record<string, unknown>): Activity | null {
     calories: num(obj.calories) ?? 0,
     maxHr: num(obj.maxHR ?? obj.maxHr),
     avgHr: num(obj.averageHR ?? obj.avgHr ?? obj.avgHR),
+    liftedPounds: liftedPounds(obj.summarizedExerciseSets),
   }
+}
+
+function liftedPounds(value: unknown): number | null {
+  if (!Array.isArray(value)) return null
+  let pounds = 0
+  for (const item of value) {
+    const set = record(item)
+    if (!set) continue
+    const weight = num(set.maxWeight ?? set.weight)
+    const reps = num(set.reps ?? set.repetitions)
+    if (weight == null || weight <= 0 || reps == null || reps <= 0) continue
+    const kg = weight >= 500 ? weight / 1000 : weight
+    pounds += kg * 2.2046226218 * reps
+  }
+  return pounds > 0 ? pounds : null
 }
 
 function readSleep(obj: Record<string, unknown>): SleepNight | null {
@@ -153,6 +169,13 @@ function readDaily(obj: Record<string, unknown>): Daily | null {
     calories,
     restingHr,
     vo2,
+    floors: num(
+      obj.floorsAscended ?? obj.floorsClimbed ?? obj.userFloorsAscended,
+    ),
+    floorsMeters: num(obj.floorsAscendedInMeters),
+    hrv: num(
+      obj.hrvWeeklyAverage ?? obj.lastNightAvg ?? obj.avgOvernightHrv ?? obj.hrv,
+    ),
   }
 }
 
@@ -172,13 +195,23 @@ function dedupe(into: ExportData) {
       calories: Math.max(prev.calories, activity.calories),
       maxHr: activity.maxHr ?? prev.maxHr,
       avgHr: activity.avgHr ?? prev.avgHr,
+      liftedPounds: Math.max(prev.liftedPounds ?? 0, activity.liftedPounds ?? 0) || null,
     })
   }
   into.activities = [...activities.values()]
   const dailies = new Map<string, Daily>()
   for (const daily of into.dailies) {
     const prev = dailies.get(daily.date)
-    if (!prev || daily.steps >= prev.steps) dailies.set(daily.date, daily)
+    if (!prev || daily.steps >= prev.steps) {
+      dailies.set(daily.date, {
+        ...daily,
+        floors: daily.floors ?? prev?.floors ?? null,
+        floorsMeters: daily.floorsMeters ?? prev?.floorsMeters ?? null,
+        hrv: daily.hrv ?? prev?.hrv ?? null,
+        restingHr: daily.restingHr ?? prev?.restingHr ?? null,
+        vo2: daily.vo2 ?? prev?.vo2 ?? null,
+      })
+    }
   }
   into.dailies = [...dailies.values()]
   const sleeps = new Map<string, SleepNight>()

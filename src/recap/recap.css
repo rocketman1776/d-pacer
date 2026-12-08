@@ -223,9 +223,377 @@ h1 {
   cursor: pointer;
 }
 
-.recap-hit-back { left: 0; }
-.recap-hit-next { right: 0; width: 62%; }
+.recap-hit-back { left: 0; width: max(0px, calc(50% - 230px)); }
+.recap-hit-next { right: 0; width: max(0px, calc(50% - 230px)); }
+
+.recap-sharebtn { position: relative; z-index: 3; }
 
 @media (max-width: 640px) {
   h1 { font-size: 64px; }
+}
+
+.recap-story {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  max-width: 420px;
+  width: 100%;
+  margin: 0 auto;
+  overflow: auto;
+  padding: 12px 4px 8px;
+}
+
+.recap-display {
+  font-size: clamp(44px, 12vw, 72px);
+  max-width: 100%;
+}
+
+.theme-persona .recap-display {
+  font-size: clamp(36px, 9vw, 56px);
+}
+
+.recap-display small {
+  font-size: 0.42em;
+}
+
+.recap-unit,
+.recap-sub,
+.recap-estimated {
+  margin: 0;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.recap-pills {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recap-pills li {
+  display: flex;
+  justify-content: space-between;
+  border-radius: 999px;
+  padding: 12px 16px;
+  font-weight: 800;
+}
+
+.recap-roastbox {
+  margin: 8px 0 0;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.28);
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+.recap-route {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.recap-route-line {
+  position: relative;
+  height: 0;
+  border-top: 2px dashed currentColor;
+  opacity: 0.7;
+}
+
+.recap-route-line i {
+  position: absolute;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: currentColor;
+}
+
+.recap-hours,
+.recap-split,
+.recap-gauge,
+.recap-sleeptile,
+.recap-sharetile {
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.22);
+  padding: 10px 12px;
+}
+
+.recap-hours {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 800;
+}
+
+.recap-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: transparent;
+  padding: 0;
+}
+
+.recap-split > div,
+.recap-sleeptile,
+.recap-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 72px;
+}
+
+.recap-split > div {
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.22);
+  padding: 10px 12px;
+}
+
+.recap-split > div:only-child {
+  grid-column: 1 / -1;
+}
+
+.recap-split .is-light {
+  background: #fff;
+  color: #111;
+}
+
+.recap-split span,
+.recap-sleeptile p,
+.recap-gauge span,
+.recap-sharetile span {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.recap-split strong,
+.recap-sleeptile b,
+.recap-gauge strong {
+  font-size: 22px;
+}
+
+.recap-split b {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.recap-split em,
+.recap-sleeptile em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.recap-lime { color: #eaff8a; }
+
+.recap-herd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.recap-herd span {
+  width: 10px;
+  height: 8px;
+  border-radius: 6px 6px 2px 2px;
+  background: #eaff8a;
+}
+
+.recap-cal {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px 8px;
+}
+
+.recap-cal > div span {
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.recap-cal > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.recap-cal i {
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.theme-sleep .recap-cal i,
+.theme-persona .recap-cal i,
+.theme-share .recap-cal i,
+.theme-heart .recap-cal i,
+.theme-intro .recap-cal i,
+.theme-running .recap-cal i,
+.theme-cycling .recap-cal i,
+.theme-lifting .recap-cal i {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.recap-stickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recap-stickers span {
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+
+.recap-sleeptile div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.recap-sleeptile p,
+.recap-sleeptile em { margin: 0; }
+
+.recap-gauge {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.recap-spark {
+  width: 120px;
+  height: 28px;
+}
+
+.recap-spark path {
+  fill: none;
+  stroke: #ff4d6a;
+  stroke-width: 2;
+}
+
+.recap-ring {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  margin: 8px auto;
+}
+
+.recap-ring svg { width: 100%; height: 100%; }
+
+.recap-ring div {
+  position: absolute;
+  inset: 28px;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.recap-ring span {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.recap-personatop {
+  margin: 0;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.recap-persona-line { font-size: 22px; }
+
+.recap-sharehead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.recap-sharehead p {
+  margin: 0;
+  text-align: right;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+
+.recap-sharehead strong { display: block; font-size: 28px; }
+
+.recap-toplist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.recap-toplist li {
+  display: grid;
+  grid-template-columns: 16px 10px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  font-weight: 750;
+  padding: 4px 0;
+}
+
+.recap-toplist i {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+}
+
+.recap-sharetile {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.recap-sharetile > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recap-sharetile strong { font-size: 22px; }
+
+.recap-sharebtn {
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 16px;
+  background: #fff;
+  color: #111;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.theme-walking .recap-story h1,
+.theme-steps .recap-story h1,
+.theme-habits .recap-story h1,
+.theme-walking .recap-line,
+.theme-steps .recap-line,
+.theme-habits .recap-line {
+  color: inherit;
 }

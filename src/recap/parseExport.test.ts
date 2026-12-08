@@ -66,6 +66,38 @@ describe("ingestJson", () => {
     expect(data.dailies[0].steps).toBe(12000)
     expect(data.dailies[0].restingHr).toBe(51)
   })
+
+  it("sums set weight times reps and skips a set that has no weight", () => {
+    const data = emptyExport()
+    ingestJson(
+      JSON.stringify([
+        {
+          activityId: 42,
+          activityType: { typeKey: "strength_training" },
+          startTimeLocal: "2024-06-02 18:00:00",
+          duration: 3600,
+          summarizedExerciseSets: [
+            { maxWeight: 20000, reps: 10 },
+            { reps: 12 },
+            { maxWeight: 20, reps: 5 },
+          ],
+        },
+      ]),
+      data,
+    )
+    const grams = (20000 / 1000) * 2.2046226218 * 10
+    const kilos = 20 * 2.2046226218 * 5
+    expect(data.activities[0].liftedPounds).toBeCloseTo(grams + kilos, 4)
+  })
+
+  it("keeps floors climbed in meters on the daily row", () => {
+    const data = emptyExport()
+    ingestJson(
+      JSON.stringify([{ calendarDate: "2024-06-01", totalSteps: 1000, floorsAscendedInMeters: 12.5 }]),
+      data,
+    )
+    expect(data.dailies[0].floorsMeters).toBe(12.5)
+  })
 })
 
 describe("jsonFilesFromZip", () => {

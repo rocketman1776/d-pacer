@@ -1,15 +1,111 @@
 import {
   CAN_KCAL,
+  ELEPHANT_LB,
+  ESB_FEET,
+  ESB_FLOORS,
   PIZZA_KCAL,
   SLICE_KCAL,
   foodCount,
   formatHour,
   routeFor,
-  type PersonaKey,
+  type DayMark,
   type Recap,
   type RouteStop,
   type SportStat,
 } from "./stats"
+
+export type SlideView =
+  | {
+      kind: "intro"
+      year: number
+      sports: { id: string; name: string; hours: string }[]
+    }
+  | {
+      kind: "sport"
+      sport: "running" | "walking" | "cycling"
+      miles: string
+      city: string | null
+      progress: number
+      hours: string
+      elevationFeet: string | null
+      buildings: string | null
+      calories: string | null
+      foodCount: string | null
+      foodName: string
+      foodLine: string | null
+    }
+  | {
+      kind: "lifting"
+      hours: string
+      calories: string | null
+      pounds: string | null
+      elephants: number | null
+    }
+  | {
+      kind: "steps"
+      miles: string | null
+      steps: string
+      city: string | null
+      progress: number
+      activeHours: string | null
+      best: { date: string; steps: string } | null
+      lowest: { date: string; steps: string } | null
+      elevationFeet: string | null
+      buildings: string | null
+      calories: string | null
+      foodCount: string | null
+      foodLine: string | null
+    }
+  | {
+      kind: "habits"
+      streak: string
+      range: string
+      calendar: DayMark[]
+      stickers: string[]
+    }
+  | {
+      kind: "sleep"
+      hours: string
+      avgScore: string | null
+      avgNight: string
+      avgBed: string | null
+      avgWake: string | null
+      best: SleepCard | null
+      worst: SleepCard | null
+    }
+  | {
+      kind: "heart"
+      beats: string | null
+      bpmNote: string | null
+      rows: { label: string; value: string; points: (number | null)[] }[]
+    }
+  | {
+      kind: "persona"
+      nameTop: string
+      nameBig: string
+      stat: string
+      statSize: number
+      label: string
+      ring: string
+    }
+  | {
+      kind: "share"
+      year: number
+      personaTop: string
+      personaBig: string
+      sports: { id: string; name: string; hours: string }[]
+      tiles: { value: string; label: string; color: string }[]
+      calendar: DayMark[]
+      sample: boolean
+    }
+
+type SleepCard = {
+  title: string
+  score: string
+  bed: string
+  wake: string
+  duration: string
+}
 
 export type Slide = {
   id: string
@@ -19,6 +115,7 @@ export type Slide = {
   detail: string
   rows: { label: string; value: string }[]
   line: string
+  view: SlideView
 }
 
 export function buildSlides(recap: Recap, options?: { sample?: boolean }): Slide[] {
@@ -55,21 +152,7 @@ export function buildSlides(recap: Recap, options?: { sample?: boolean }): Slide
     (recap.strength.hours >= 1 || recap.strength.calories > 0)
   )
     slides.push(liftingSlide(recap))
-  if (recap.steps) {
-    slides.push(stepsSlide(recap))
-    const burned = foodCount(recap.steps.calories, PIZZA_KCAL)
-    if (burned >= 1) {
-      slides.push({
-        id: "steps-food",
-        theme: "steps",
-        kicker: "Active calories",
-        title: `${formatInt(burned)} pizzas`,
-        detail: `${formatInt(recap.steps.calories)} kcal`,
-        rows: [],
-        line: foodLine("steps", recap.year, burned, "pizzas"),
-      })
-    }
-  }
+  if (recap.steps) slides.push(stepsSlide(recap))
   if (recap.habits.streak > 0) slides.push(habitsSlide(recap))
   if (recap.sleep) slides.push(sleepSlide(recap))
   if (recap.heart) slides.push(heartSlide(recap))
@@ -81,30 +164,37 @@ export function buildSlides(recap: Recap, options?: { sample?: boolean }): Slide
 function introSlide(recap: Recap): Slide {
   const hours = formatHours(recap.totalHours)
   const days = recap.totalDays.toFixed(1)
+  const line =
+    recap.totalHours <= 0
+      ? "The workouts were quiet. The rest of the year still counts."
+      : pick(`${recap.year}:intro:${hours}`, [
+          `${hours} hrs on the clock. That's ${days} days you simply did not sit down.`,
+          `${hours} hours. ${days} days. Your calendar gave up drawing empty boxes.`,
+          `${days} days of motion, packed into ${hours} hrs. The couch has a lawyer.`,
+          `${hours} hrs, which is ${days} days of not being available.`,
+          `Add it up: ${hours} hrs, ${days} days. Your watch is asking for a union.`,
+          `${hours} hours across ${days} days. Spare time is a former coworker.`,
+        ])
   return {
     id: "intro",
     theme: "intro",
     kicker: `Your ${recap.year}`,
     title: recap.top.length ? "Top activities" : "A quiet year",
-    detail:
-      recap.totalHours > 0
-        ? `${hours} hrs · ${days} days`
-        : "No logged workouts",
+    detail: recap.totalHours > 0 ? `${hours} hrs · ${days} days` : "No logged workouts",
     rows: recap.top.map((sport, index) => ({
       label: `${index + 1}  ${sport.name}`,
       value: `${formatHours(sport.hours)} hrs`,
     })),
-    line:
-      recap.totalHours <= 0
-        ? "The workouts were quiet. The rest of the year still counts."
-        : pick(`${recap.year}:intro:${hours}`, [
-            `${hours} hrs on the clock. That's ${days} days you simply did not sit down.`,
-            `${hours} hours. ${days} days. Your calendar gave up drawing empty boxes.`,
-            `${days} days of motion, packed into ${hours} hrs. The couch has a lawyer.`,
-            `${hours} hrs, which is ${days} days of not being available.`,
-            `Add it up: ${hours} hrs, ${days} days. Your watch is asking for a union.`,
-            `${hours} hours across ${days} days. Spare time is a former coworker.`,
-          ]),
+    line,
+    view: {
+      kind: "intro",
+      year: recap.year,
+      sports: recap.top.map((sport) => ({
+        id: sport.id,
+        name: sport.name,
+        hours: formatHours(sport.hours),
+      })),
+    },
   }
 }
 
@@ -120,32 +210,37 @@ function pushSport(
   if (!sport || (sport.miles < 0.5 && sport.hours < 0.5)) return
   const miles = formatMiles(sport.miles)
   const route = routeFor(sport.miles)
+  const burned = foodCount(sport.calories, kcalEach)
+  const buildings =
+    sport.elevationFeet >= ESB_FEET
+      ? formatInt(Math.round(sport.elevationFeet / ESB_FEET))
+      : null
   slides.push({
     id: `${theme}-distance`,
     theme,
     kicker,
     title: `${miles} miles`,
-    detail: route
-      ? routeDetail(route)
-      : `${formatHours(sport.hours)} hours moving`,
+    detail: route ? routeDetail(route) : `${formatHours(sport.hours)} hours moving`,
     rows: [
       { label: "Hours", value: String(formatHours(sport.hours)) },
       { label: "Climbed", value: `${formatInt(sport.elevationFeet)} ft` },
     ],
     line: distanceLine(theme, recap.year, miles, route),
+    view: {
+      kind: "sport",
+      sport: theme as "running" | "walking" | "cycling",
+      miles,
+      city: route?.city ?? null,
+      progress: route ? Math.min(1, sport.miles / route.cityMiles) : 0,
+      hours: formatHours(sport.hours),
+      elevationFeet: sport.elevationFeet >= 1 ? `${formatInt(sport.elevationFeet)} ft` : null,
+      buildings,
+      calories: sport.calories > 0 ? `${formatInt(sport.calories)} kcal` : null,
+      foodCount: burned >= 1 ? formatInt(burned) : null,
+      foodName: food,
+      foodLine: burned >= 1 ? foodLine(theme, recap.year, burned, food) : null,
+    },
   })
-  const burned = foodCount(sport.calories, kcalEach)
-  if (burned >= 1) {
-    slides.push({
-      id: `${theme}-food`,
-      theme,
-      kicker: "Calories burned",
-      title: `${formatInt(burned)} ${food}`,
-      detail: `${formatInt(sport.calories)} kcal`,
-      rows: [],
-      line: foodLine(theme, recap.year, burned, food),
-    })
-  }
 }
 
 function stepsSlide(recap: Recap): Slide {
@@ -154,6 +249,18 @@ function stepsSlide(recap: Recap): Slide {
     steps.miles != null && steps.miles >= 0.5 ? formatMiles(steps.miles) : null
   const route = miles ? routeFor(steps.miles!) : null
   const count = formatInt(steps.count)
+  const burned = foodCount(steps.calories, PIZZA_KCAL)
+  const feet = steps.elevationFeet
+  const buildings =
+    feet != null && feet >= ESB_FEET
+      ? formatInt(Math.round(feet / ESB_FEET))
+      : steps.floors != null && steps.floors >= ESB_FLOORS
+        ? formatInt(Math.round(steps.floors / ESB_FLOORS))
+        : null
+  const line =
+    miles && route
+      ? stepDistanceLine(recap.year, miles, formatInt(route.cityMiles), route, steps.miles!)
+      : `${count} steps in ${recap.year}. The watch kept the tally.`
   return {
     id: "steps",
     theme: "steps",
@@ -168,33 +275,71 @@ function stepsSlide(recap: Recap): Slide {
         ? { label: "Active kcal", value: formatInt(steps.calories) }
         : null,
     ].filter((row): row is { label: string; value: string } => row != null),
-    line:
-      miles && route
-        ? stepDistanceLine(
-            recap.year,
-            miles,
-            formatInt(route.cityMiles),
-            route,
-            steps.miles!,
-          )
-        : `${count} steps in ${recap.year}. The watch kept the tally.`,
+    line,
+    view: {
+      kind: "steps",
+      miles,
+      steps: count,
+      city: route?.city ?? null,
+      progress: route && steps.miles != null ? Math.min(1, steps.miles / route.cityMiles) : 0,
+      activeHours: steps.activeHours >= 0.5 ? formatHours(steps.activeHours) : null,
+      best: steps.best
+        ? { date: shortDate(steps.best.date), steps: formatInt(steps.best.count) }
+        : null,
+      lowest: steps.lowest
+        ? { date: shortDate(steps.lowest.date), steps: formatInt(steps.lowest.count) }
+        : null,
+      elevationFeet: feet != null && feet >= 1 ? `${formatInt(feet)} ft` : null,
+      buildings,
+      calories: steps.calories > 0 ? `${formatInt(steps.calories)} kcal` : null,
+      foodCount: burned >= 1 ? formatInt(burned) : null,
+      foodLine: burned >= 1 ? foodLine("steps", recap.year, burned, "pizzas") : null,
+    },
   }
 }
 
 function liftingSlide(recap: Recap): Slide {
   const strength = recap.strength!
   const hours = formatHours(strength.hours)
+  const elephants =
+    strength.liftedPounds != null && strength.liftedPounds > 0
+      ? strength.liftedPounds / ELEPHANT_LB
+      : null
+  const elephantLabel =
+    elephants == null
+      ? null
+      : elephants >= 10
+        ? formatInt(elephants)
+        : (Math.round(elephants * 10) / 10).toLocaleString("en-US")
+  const line =
+    elephants != null && elephantLabel
+      ? pick(`${recap.year}:lift:${elephantLabel}`, [
+          `${elephantLabel} elephants, and not one of them flinched.`,
+          `You moved ${elephantLabel} elephants. They have a group chat, and you are not in it.`,
+          `${elephantLabel} elephants, stacked in theory. In practice they are unimpressed.`,
+          `${elephantLabel} elephants of iron. The herd updated its threat level to cute.`,
+          `You lifted ${elephantLabel} elephants. They blinked, once, out of politeness.`,
+          `${elephantLabel} elephants on the bar, zero elephants concerned.`,
+        ])
+      : `${hours} hours of strength in ${recap.year}. The bar kept the attendance.`
   return {
     id: "lifting",
     theme: "lifting",
-    kicker: "Strength",
-    title: `${hours} hours`,
+    kicker: strength.liftedPounds ? "Total weight lifted" : "Strength",
+    title: elephantLabel ? `${elephantLabel} elephants` : `${hours} hours`,
     detail:
       strength.calories > 0
         ? `${formatInt(strength.calories)} kcal`
         : "Time under the bar",
     rows: [],
-    line: `${hours} hours of strength in ${recap.year}. The bar kept the attendance.`,
+    line,
+    view: {
+      kind: "lifting",
+      hours,
+      calories: strength.calories > 0 ? `${formatInt(strength.calories)} kcal` : null,
+      pounds: strength.liftedPounds ? `${formatInt(strength.liftedPounds)} lb moved` : null,
+      elephants: elephants != null && elephants >= 0.05 ? elephants : null,
+    },
   }
 }
 
@@ -230,9 +375,24 @@ function habitsSlide(recap: Recap): Slide {
             `You aim at ${start}. Sunrise is a highlight reel you skip.`,
             `${start} is go time. The late show is a workout.`,
           ])
-        : `${habits.streak} days in a row${
-            when ? `, ${when}` : ""
-          }. The chain held.`,
+        : `${habits.streak} days in a row${when ? `, ${when}` : ""}. The chain held.`,
+    view: {
+      kind: "habits",
+      streak: String(habits.streak),
+      range: when ? `${when}, no days off` : "",
+      calendar: habits.calendar,
+      stickers: [
+        start && habits.usualStartHour != null && habits.usualStartHour >= 19
+          ? "Night owl"
+          : start && habits.usualStartHour != null && habits.usualStartHour < 12
+            ? "Dawn patrol"
+            : habits.afternoonShare >= 0.5
+              ? "Afternoon"
+              : "",
+        habits.busiestMonth ? `Peaked in ${habits.busiestMonth}` : "",
+        habits.streak > 1 ? `${habits.streak}-day streak` : "",
+      ].filter(Boolean),
+    },
   }
 }
 
@@ -263,6 +423,26 @@ function sleepSlide(recap: Recap): Slide {
       `${days} days under the covers. Daylight is requesting a meeting.`,
       `You slept ${days} days of ${recap.year}. Wakefulness was the side project.`,
     ]),
+    view: {
+      kind: "sleep",
+      hours: formatInt(sleep.hours),
+      avgScore: sleep.avgScore != null ? String(Math.round(sleep.avgScore)) : null,
+      avgNight: formatDuration(sleep.avgNightSeconds),
+      avgBed: sleep.avgBed,
+      avgWake: sleep.avgWake,
+      best: sleep.best ? sleepCard("Best night", sleep.best) : null,
+      worst: sleep.worst ? sleepCard("Worst night", sleep.worst) : null,
+    },
+  }
+}
+
+function sleepCard(title: string, night: NonNullable<Recap["sleep"]>["best"] & object): SleepCard {
+  return {
+    title: `${title} ${shortDate(night.date)}`,
+    score: night.score != null ? String(Math.round(night.score)) : "–",
+    bed: night.bedMinutes != null ? formatClockMinutes(night.bedMinutes) : "–",
+    wake: night.wakeMinutes != null ? formatClockMinutes(night.wakeMinutes) : "–",
+    duration: formatDuration(night.seconds),
   }
 }
 
@@ -304,28 +484,60 @@ function heartSlide(recap: Recap): Slide {
           `Your heart put in ${beats} beats, and it never asked for a round of applause.`,
         ])
       : `Your heart's high mark was ${Math.round(heart.maxHr ?? heart.restingHr ?? 0)} bpm.`,
+    view: {
+      kind: "heart",
+      beats,
+      bpmNote:
+        heart.rateBpm != null
+          ? `beats this year, about ${Math.round(heart.rateBpm)} bpm${heart.rateIsResting ? "" : " from workouts"}`
+          : null,
+      rows: [
+        heartRange("Resting HR", heart.restingStart ?? heart.restingHr, heart.restingEnd ?? heart.restingHr, "bpm", heart.monthlyResting),
+        heartRange("Max heart rate", heart.maxStart ?? heart.maxHr, heart.maxEnd ?? heart.maxHr, "bpm", heart.monthlyMax),
+        heartRange("VO2 max", heart.vo2Start, heart.vo2End, "", heart.monthlyVo2),
+        heartRange("HRV", heart.hrvStart, heart.hrvEnd, "ms", heart.monthlyHrv),
+      ].filter((row): row is { label: string; value: string; points: (number | null)[] } => row != null),
+    },
   }
 }
 
+function heartRange(
+  label: string,
+  start: number | null,
+  end: number | null,
+  unit: string,
+  points: (number | null)[],
+): { label: string; value: string; points: (number | null)[] } | null {
+  if (start == null && end == null) return null
+  const suffix = unit ? ` ${unit}` : ""
+  const same = start != null && end != null && Math.abs(end - start) < (unit === "" ? 0.05 : 0.5)
+  const text = (value: number) => (unit === "" ? value.toFixed(1) : String(Math.round(value)))
+  const value =
+    start != null && end != null && !same
+      ? `${text(start)} → ${text(end)}${suffix}`
+      : `${text((end ?? start) as number)}${suffix}`
+  return { label, value, points }
+}
+
 function personaSlide(recap: Recap): Slide {
-  const names: Record<PersonaKey, string> = {
-    iron: "The Iron Addict",
-    explorer: "The Explorer",
-    weekend: "The Weekend Warrior",
-    night: "The Night Owl",
-    comeback: "The Comeback Kid",
-    sleep: "The Sleep Champion",
-    grinder: "The Relentless Grinder",
-    steady: "The Steady One",
-  }
+  const card = personaCard(recap)
   return {
     id: "persona",
     theme: "persona",
     kicker: `${recap.year} persona`,
-    title: names[recap.persona],
+    title: `${card.nameTop} ${card.nameBig}`,
     detail: "",
     rows: [],
-    line: personaLine(recap),
+    line: card.line,
+    view: {
+      kind: "persona",
+      nameTop: card.nameTop,
+      nameBig: card.nameBig,
+      stat: card.stat,
+      statSize: card.statSize,
+      label: card.label,
+      ring: card.ring,
+    },
   }
 }
 
@@ -347,6 +559,10 @@ function shareSlide(recap: Recap, sample: boolean): Slide {
         }
       : null,
   ].filter((row): row is { label: string; value: string } => row != null)
+  const card = personaCard(recap)
+  const line = sample
+    ? "This sample year is made up, so you can see the shape before you drop a zip."
+    : `This is ${recap.year}, counted from your Garmin export.`
   return {
     id: "share",
     theme: "share",
@@ -354,9 +570,32 @@ function shareSlide(recap: Recap, sample: boolean): Slide {
     title: "Your recap",
     detail: "Share it, or start over with another export.",
     rows,
-    line: sample
-      ? "This sample year is made up, so you can see the shape before you drop a zip."
-      : `This is ${recap.year}, counted from your Garmin export.`,
+    line,
+    view: {
+      kind: "share",
+      year: recap.year,
+      personaTop: card.nameTop,
+      personaBig: card.nameBig,
+      sports: recap.top.map((sport) => ({
+        id: sport.id,
+        name: sport.name,
+        hours: formatHours(sport.hours),
+      })),
+      tiles: rows.map((row) => ({
+        value: row.value,
+        label: row.label,
+        color:
+          row.label === "Running"
+            ? "#FF5A1F"
+            : row.label === "Steps"
+              ? "#38E8C6"
+              : row.label === "Streak"
+                ? "#FFC300"
+                : "#B69CFF",
+      })),
+      calendar: recap.habits.calendar,
+      sample,
+    },
   }
 }
 
@@ -469,7 +708,7 @@ function foodLine(
   if (theme === "steps") {
     return pick(`${year}:steps-food:${n}`, [
       `${n} ${food} burned. Carryout won nothing. The steps did.`,
-      `Burned ${n} ${food}. The pizzeria should be on the sponsor list for the walking.`,
+      `Burned ${n} ${food}. The pizzeria should be on the sponsor list for the sidewalk.`,
       `${n} ${food} out. The ledger leans the sidewalk.`,
       `You burned ${n} ${food}. The crust never got a vote.`,
       `${n} ${food} of effort. The oven got the last word from the watch.`,
@@ -486,39 +725,141 @@ function foodLine(
   ])
 }
 
-function personaLine(recap: Recap): string {
-  const hours = formatHours(recap.totalHours)
-  const streak = recap.habits.streak
-  const start =
-    recap.habits.usualStartHour != null
-      ? formatHour(recap.habits.usualStartHour)
-      : ""
-  const sports = recap.top.length
-  const score =
-    recap.sleep?.avgScore != null ? Math.round(recap.sleep.avgScore) : null
+function personaCard(recap: Recap): {
+  nameTop: string
+  nameBig: string
+  stat: string
+  statSize: number
+  label: string
+  ring: string
+  line: string
+} {
+  const pct = (share: number) => `${Math.round(share * 100)}%`
+  const hours = (value: number) => formatHours(value)
   switch (recap.persona) {
     case "iron":
-      return `${formatHours(recap.strength?.hours ?? 0)} hours of strength. The other sports can take a number.`
+      return {
+        nameTop: "The iron",
+        nameBig: "Addict",
+        stat: hours(recap.strength?.hours ?? 0),
+        statSize: 44,
+        label: "LIFT HOURS",
+        ring: "Cardio asked to speak. You did not take the meeting.",
+        line: "Cardio is a rumor.",
+      }
     case "explorer":
-      return `${sports} sports in ${recap.year}. You kept the rotation.`
+      return {
+        nameTop: "The",
+        nameBig: "Explorer",
+        stat: String(recap.habits.sportCount),
+        statSize: 52,
+        label: "SPORTS",
+        ring: "You get bored of a sport before it learns your name.",
+        line: "Commitment issues, but make it athletic.",
+      }
     case "weekend":
-      return `Saturday and Sunday took the hours. Weekdays heard about it later.`
+      return {
+        nameTop: "The weekend",
+        nameBig: "Warrior",
+        stat: pct(recap.habits.weekendShare),
+        statSize: 40,
+        label: "SAT & SUN",
+        ring: "Monday through Friday is a waiting room.",
+        line: "Monday through Friday? Never heard of them.",
+      }
     case "night":
-      return start
-        ? `Most of your sessions start around ${start}. The day is a spectator.`
-        : `Your sessions start late. The day is a spectator.`
+      return {
+        nameTop: "The night owl",
+        nameBig: "Menace",
+        stat: recap.habits.usualStartHour != null ? formatHour(recap.habits.usualStartHour) : "Late",
+        statSize: 36,
+        label: "START TIME",
+        ring: "Civilized hours are a costume you outgrew.",
+        line: "Your neighbors know your footsteps.",
+      }
     case "comeback":
-      return `The second half of ${recap.year} did the heavy lifting.`
+      return {
+        nameTop: "The comeback",
+        nameBig: "Kid",
+        stat: `${hours(recap.habits.earlyHours)}→${hours(recap.habits.lateHours)}`,
+        statSize: 26,
+        label: "HOURS",
+        ring: "The opening months were a bit you committed to.",
+        line: "Started slow, finished hot.",
+      }
     case "sleep":
-      return score != null
-        ? `Average sleep score ${score}. You treated sleep like a sport.`
-        : `Sleep was the event you actually trained for.`
-    case "grinder":
-      return streak > 1
-        ? `${streak} days straight. A rest day would not recognize you.`
-        : `${hours} hours. A rest day would not recognize you.`
+      return {
+        nameTop: "The sleep",
+        nameBig: "Champion",
+        stat: recap.sleep?.avgScore != null ? String(Math.round(recap.sleep.avgScore)) : "–",
+        statSize: 44,
+        label: "SLEEP SCORE",
+        ring: "You are annoyingly good at the one thing everyone else fakes.",
+        line: "You treat sleep like a sport. Honestly, respect.",
+      }
+    case "heart": {
+      const heart = recap.heart
+      const resting =
+        heart?.restingStart != null &&
+        heart.restingEnd != null &&
+        heart.restingEnd <= heart.restingStart - 2
+      const stat = resting
+        ? `${Math.round(heart!.restingStart!)}→${Math.round(heart!.restingEnd!)}`
+        : heart?.vo2Start != null && heart.vo2End != null
+          ? `${heart.vo2Start.toFixed(0)}→${heart.vo2End.toFixed(0)}`
+          : "Up"
+      return {
+        nameTop: "The heart",
+        nameBig: "Climber",
+        stat,
+        statSize: 28,
+        label: resting ? "RESTING HR" : "VO2 MAX",
+        ring: resting
+          ? "Your heart got efficient and a little smug."
+          : "The pump put in a promotion year.",
+        line: "Your heart spent the year getting harder to impress.",
+      }
+    }
+    case "mileage":
+      return {
+        nameTop: "The mileage",
+        nameBig: "Fiend",
+        stat: formatMiles(recap.running?.miles ?? 0),
+        statSize: 28,
+        label: "RUN MILES",
+        ring: "Every other sport is a cameo.",
+        line: "If it has no mile marker, it was a warmup.",
+      }
+    case "dawn":
+      return {
+        nameTop: "The dawn",
+        nameBig: "Patrol",
+        stat: pct(recap.habits.beforeNoonShare),
+        statSize: 40,
+        label: "BEFORE NOON",
+        ring: "The afternoon is a museum of workouts you already finished.",
+        line: "Lunch is the cooldown.",
+      }
+    case "afternoon":
+      return {
+        nameTop: "The afternoon",
+        nameBig: "Regular",
+        stat: pct(recap.habits.afternoonShare),
+        statSize: 40,
+        label: "AFTERNOON",
+        ring: "Morning keeps the lights on for someone else.",
+        line: "You let the morning happen to someone else.",
+      }
     default:
-      return `${hours} hours in ${recap.year}. You showed up.`
+      return {
+        nameTop: "The relentless",
+        nameBig: "Grinder",
+        stat: String(recap.habits.streak),
+        statSize: 44,
+        label: "DAYS STRAIGHT",
+        ring: "Rest can knock. You do not answer.",
+        line: "Rest days are a myth to you.",
+      }
   }
 }
 
@@ -532,6 +873,22 @@ function routeDetail(route: RouteStop): string {
 function vo2Text(start: number, end: number | null): string {
   if (end == null || Math.abs(end - start) < 0.05) return start.toFixed(1)
   return `${start.toFixed(1)} → ${end.toFixed(1)}`
+}
+
+function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds / 60))
+  const hours = Math.floor(total / 60)
+  const minutes = total % 60
+  return `${hours}h ${minutes}m`
+}
+
+function formatClockMinutes(minutes: number): string {
+  const rounded = ((Math.round(minutes) % (24 * 60)) + 24 * 60) % (24 * 60)
+  const hour24 = Math.floor(rounded / 60)
+  const minute = rounded % 60
+  const suffix = hour24 >= 12 ? "PM" : "AM"
+  const hour = hour24 % 12 || 12
+  return `${hour}:${String(minute).padStart(2, "0")} ${suffix}`
 }
 
 function shortDate(key: string): string {

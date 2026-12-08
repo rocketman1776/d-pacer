@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
 import { ingestJson } from "./parseExport"
-import { jsonFilesFromZip } from "./readZip"
+import { jsonFilesFromZip, strengthSetsFromZip } from "./readZip"
 import { sampleExport } from "./sample"
 import { buildSlides, type Slide } from "./slides"
+import SlideView from "./SlideView"
 import { buildRecap } from "./stats"
 import { emptyExport } from "./types"
 
@@ -48,6 +49,13 @@ export default function RecapApp() {
       const jsonFiles = await jsonFilesFromZip(file)
       const data = emptyExport()
       for (const entry of jsonFiles) ingestJson(entry.text, data)
+      data.strengthSets = await strengthSetsFromZip(
+        file,
+        data.activities.map((activity) => ({
+          id: activity.id,
+          strength: activity.sportId === "strength",
+        })),
+      )
       const recap = buildRecap(data)
       if (!recap) {
         setMessage(
@@ -94,22 +102,7 @@ export default function RecapApp() {
           ))}
         </div>
         {sample && <p className="recap-sample">Sample year, not your data</p>}
-        <article className="recap-slide" aria-live="polite">
-          <p className="recap-kicker">{slide.kicker}</p>
-          <h1>{slide.title}</h1>
-          {slide.detail ? <p className="recap-detail">{slide.detail}</p> : null}
-          {slide.rows.length > 0 && (
-            <ul className="recap-rows">
-              {slide.rows.map((row) => (
-                <li key={row.label}>
-                  <span>{row.label}</span>
-                  <strong>{row.value}</strong>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="recap-line">{slide.line}</p>
-        </article>
+        <SlideView slide={slide} onShare={() => void share()} />
         <div className="recap-nav">
           <button
             type="button"

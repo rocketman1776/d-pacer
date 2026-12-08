@@ -1,5 +1,4 @@
-# Pushing main or beta updates aws.dpacer.app: main at / and beta at /beta.
-# Vercel still serves the live site. Leave refresh-beta.yml in place until cutover.
+# Pushing main or beta deploys dpacer.app from S3 and CloudFront: main at / and beta at /beta.
 name: Deploy to AWS
 
 on:
@@ -34,7 +33,7 @@ jobs:
 
       - name: Build main at / and beta at /beta
         env:
-          VERCEL_ENV: production
+          DEPLOY_ENV: production
           VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
           VITE_CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.VITE_CLOUDFLARE_ANALYTICS_TOKEN }}
         run: node scripts/build-site.mjs

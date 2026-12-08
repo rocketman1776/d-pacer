@@ -95,11 +95,10 @@ function buildSha(sha, { outDir, basePath }) {
 }
 
 // Production always publishes main at / and beta at /beta, including when the
-// deploy was started by a push to beta. Preview and local builds publish the
-// checked-out commit at /, and nest beta at /beta when that branch differs.
-const isVercel = process.env.VERCEL === "1";
-const isProduction = process.env.VERCEL_ENV === "production";
-const branch = process.env.VERCEL_GIT_COMMIT_REF || tryGit(["rev-parse", "--abbrev-ref", "HEAD"]);
+// deploy was started by a push to beta. Local builds publish the checked-out
+// commit at both / and /beta.
+const isProduction = process.env.DEPLOY_ENV === "production";
+const branch = process.env.GITHUB_REF_NAME || tryGit(["rev-parse", "--abbrev-ref", "HEAD"]);
 
 let liveSha = head;
 let betaSha = head;
@@ -123,10 +122,6 @@ if (isProduction) {
     console.warn("No beta branch on the remote. /beta will match the live app until that branch exists.");
     betaSha = liveSha;
   }
-} else if (isVercel) {
-  const remoteBeta = fetchRef("beta");
-  if (remoteBeta) betaSha = remoteBeta;
-  else console.warn("No beta branch on the remote. /beta will match this commit.");
 }
 
 console.log(`Building / from ${liveSha}`);

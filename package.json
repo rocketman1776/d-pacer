@@ -15,6 +15,7 @@
   "dependencies": {
     "@clerk/react": "^6.17.8",
     "@garmin/fitsdk": "^21.218.0",
+    "fflate": "^0.8.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

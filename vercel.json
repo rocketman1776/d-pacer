@@ -7,7 +7,9 @@
     { "source": "/beta/privacy", "destination": "/beta/index.html" },
     { "source": "/beta/terms", "destination": "/beta/index.html" },
     { "source": "/beta", "destination": "/beta/index.html" },
-    { "source": "/beta/", "destination": "/beta/index.html" }
+    { "source": "/beta/", "destination": "/beta/index.html" },
+    { "source": "/recap", "destination": "/recap/index.html" },
+    { "source": "/recap/", "destination": "/recap/index.html" }
   ],
   "headers": [
     {

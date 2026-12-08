@@ -1,3 +1,7 @@
+import type { StrengthSet } from "./fitStrength"
+
+export type { StrengthSet }
+
 export type Activity = {
   id: string
   sportId: string
@@ -9,6 +13,7 @@ export type Activity = {
   calories: number
   maxHr: number | null
   avgHr: number | null
+  liftedPounds?: number | null
 }
 
 export type Daily = {
@@ -19,6 +24,9 @@ export type Daily = {
   calories: number
   restingHr: number | null
   vo2: number | null
+  floors?: number | null
+  floorsMeters?: number | null
+  hrv?: number | null
 }
 
 export type SleepNight = {
@@ -33,8 +41,9 @@ export type ExportData = {
   activities: Activity[]
   dailies: Daily[]
   sleeps: SleepNight[]
+  strengthSets?: StrengthSet[]
 }
 
 export function emptyExport(): ExportData {
-  return { activities: [], dailies: [], sleeps: [] }
+  return { activities: [], dailies: [], sleeps: [], strengthSets: [] }
 }

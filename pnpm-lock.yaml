@@ -11,6 +11,9 @@ importers:
       '@clerk/react':
         specifier: ^6.17.8
         version: 6.17.8(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      '@fontsource-variable/inter':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@garmin/fitsdk':
         specifier: ^21.218.0
         version: 21.218.0
@@ -240,6 +243,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/inter@5.3.1':
+    resolution: {integrity: sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ==}
 
   '@garmin/fitsdk@21.218.0':
     resolution: {integrity: sha512-Jbhedp3AJ/xJBSuiPBlPpwH5QISXd+GYtfnAUZ3u68hUqkzHiRWUhla8xj4tW/05w6gKsErEt+7GQCFap+a2kQ==}
@@ -1232,6 +1238,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource-variable/inter@5.3.1': {}
 
   '@garmin/fitsdk@21.218.0': {}
 

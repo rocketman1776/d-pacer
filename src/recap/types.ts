@@ -23,6 +23,8 @@ export type Daily = {
   activeSeconds: number
   calories: number
   restingHr: number | null
+  /** All-day average heart rate, when the export has one. */
+  avgHr?: number | null
   vo2: number | null
   floors?: number | null
   floorsMeters?: number | null

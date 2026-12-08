@@ -1,11 +1,41 @@
 import { useEffect, useState } from "react"
 import { ingestJson } from "./parseExport"
 import { jsonFilesFromZip, strengthSetsFromZip } from "./readZip"
-import { sampleExport } from "./sample"
+import { sampleRecap } from "./sample"
 import { buildSlides, type Slide } from "./slides"
 import SlideView from "./SlideView"
 import { buildRecap } from "./stats"
 import { emptyExport } from "./types"
+
+/** The slides are drawn at the designed phone size, then scaled to fit the window. */
+const PHONE_W = 504
+const PHONE_H = 896
+const CONTROLS_H = 56
+
+function measurePhoneScale(): number {
+  if (typeof document === "undefined") return 1
+  const root = document.documentElement
+  return Math.min(
+    root.clientWidth / PHONE_W,
+    (root.clientHeight - CONTROLS_H) / PHONE_H,
+  )
+}
+
+function usePhoneScale(): number {
+  const [scale, setScale] = useState(measurePhoneScale)
+  useEffect(() => {
+    const update = () => setScale(measurePhoneScale())
+    const observer = new ResizeObserver(update)
+    observer.observe(document.documentElement)
+    window.addEventListener("resize", update)
+    update()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", update)
+    }
+  }, [])
+  return Math.max(0.3, scale)
+}
 
 export default function RecapApp() {
   const [phase, setPhase] = useState<"pick" | "reading" | "play" | "error">(
@@ -18,6 +48,7 @@ export default function RecapApp() {
   const [shareNote, setShareNote] = useState("")
 
   const slide = slides[index]
+  const scale = usePhoneScale()
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -94,60 +125,59 @@ export default function RecapApp() {
   }
 
   if (phase === "play" && slide) {
+    const back = () => setIndex((current) => Math.max(0, current - 1))
+    const next = () =>
+      setIndex((current) => Math.min(slides.length - 1, current + 1))
     return (
       <main className="recap-root is-play">
-        <div className={`recap-phone theme-${slide.theme}`}>
-        <div className="recap-progress" aria-hidden="true">
-          {slides.map((item, itemIndex) => (
-            <span key={item.id} className={itemIndex <= index ? "is-on" : ""} />
-          ))}
-        </div>
-        {sample && <p className="recap-sample">Sample year, not your data</p>}
-        <SlideView slide={slide} onShare={() => void share()} />
-        <div className="recap-nav">
-          <button
-            type="button"
-            onClick={() => setIndex((current) => Math.max(0, current - 1))}
-            disabled={index === 0}
+        <div
+          className="rs-stage"
+          style={{ width: PHONE_W * scale, height: PHONE_H * scale }}
+        >
+          <div
+            className={`rs-phone theme-${slide.theme}`}
+            style={{ transform: `scale(${scale})` }}
           >
-            Back
-          </button>
-          {index < slides.length - 1 ? (
+            <div className="rs-progress" aria-hidden="true">
+              {slides.map((item, itemIndex) => (
+                <span
+                  key={item.id}
+                  className={itemIndex <= index ? "is-on" : ""}
+                />
+              ))}
+            </div>
+            <SlideView slide={slide} onShare={() => void share()} />
             <button
               type="button"
-              onClick={() => setIndex((current) => current + 1)}
-            >
-              Next
-            </button>
-          ) : (
-            <button type="button" onClick={() => void share()}>
-              Share
-            </button>
-          )}
+              className="rs-tap rs-tap-back"
+              aria-label="Previous slide"
+              onClick={back}
+            />
+            <button
+              type="button"
+              className="rs-tap rs-tap-next"
+              aria-label="Next slide"
+              onClick={next}
+            />
+          </div>
+        </div>
+        <div className="rs-controls">
+          {sample ? <span>Sample year, not your data</span> : null}
+          <button type="button" onClick={back} disabled={index === 0}>
+            Back
+          </button>
           <button
             type="button"
-            className="recap-text"
-            onClick={() => setPhase("pick")}
+            onClick={next}
+            disabled={index === slides.length - 1}
           >
+            Next
+          </button>
+          <button type="button" onClick={() => setPhase("pick")}>
             Start over
           </button>
         </div>
         {shareNote ? <p className="recap-note">{shareNote}</p> : null}
-        </div>
-        <button
-          type="button"
-          className="recap-hit recap-hit-back"
-          aria-label="Previous slide"
-          onClick={() => setIndex((current) => Math.max(0, current - 1))}
-        />
-        <button
-          type="button"
-          className="recap-hit recap-hit-next"
-          aria-label="Next slide"
-          onClick={() =>
-            setIndex((current) => Math.min(slides.length - 1, current + 1))
-          }
-        />
       </main>
     )
   }
@@ -185,7 +215,7 @@ export default function RecapApp() {
           type="button"
           className="recap-text"
           onClick={() => {
-            const recap = buildRecap(sampleExport())
+            const recap = sampleRecap()
             if (recap) open(buildSlides(recap, { sample: true }), true)
           }}
         >

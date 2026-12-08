@@ -146,6 +146,7 @@ function readDaily(obj: Record<string, unknown>): Daily | null {
   if (!date) return null
   const steps = num(obj.totalSteps ?? obj.steps ?? obj.stepCount)
   const restingHr = num(obj.restingHeartRate ?? obj.restingHr)
+  const avgHr = num(obj.averageHeartRate ?? obj.avgHeartRate)
   const vo2 = num(obj.vo2Max ?? obj.vo2MaxValue ?? obj.vo2MaxPrecise)
   const calories = num(obj.activeKilocalories ?? obj.activeCalories) ?? 0
   const moderate = num(obj.moderateIntensityMinutes) ?? 0
@@ -168,6 +169,7 @@ function readDaily(obj: Record<string, unknown>): Daily | null {
     activeSeconds,
     calories,
     restingHr,
+    avgHr,
     vo2,
     floors: num(
       obj.floorsAscended ?? obj.floorsClimbed ?? obj.userFloorsAscended,
@@ -209,6 +211,7 @@ function dedupe(into: ExportData) {
         floorsMeters: daily.floorsMeters ?? prev?.floorsMeters ?? null,
         hrv: daily.hrv ?? prev?.hrv ?? null,
         restingHr: daily.restingHr ?? prev?.restingHr ?? null,
+        avgHr: daily.avgHr ?? prev?.avgHr ?? null,
         vo2: daily.vo2 ?? prev?.vo2 ?? null,
       })
     }

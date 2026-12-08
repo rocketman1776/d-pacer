@@ -1,3 +1,4 @@
+import { buildRecap, type Recap } from "./stats"
 import type { Activity, Daily, ExportData, SleepNight } from "./types"
 
 const MILE = 1609.344
@@ -27,6 +28,22 @@ const POSTER_DAYS = [
   "B...B.R.BRBWL....RWBYRWLRB....R",
 ]
 
+/** Days with a second, shorter workout. The calendar splits those cells diagonally. */
+const POSTER_SECOND = [
+  ".L...R..B.R...B..B......L....L.",
+  "..................L....B....",
+  "..............RY..........YW...",
+  ".....R.......................L",
+  ".......BR......................",
+  "...............R...B..........",
+  ".........W.R............L...LR.",
+  "...L...YB..................L.B.",
+  ".......B..................Y...",
+  ".....B...RW............L....Y..",
+  "...RR...................L.....",
+  "..........W......Y....B.W......",
+]
+
 /** The 2026 story from the picked slides, so the sample preview matches that year. */
 export function sampleExport(): ExportData {
   const activities: Activity[] = [
@@ -46,19 +63,19 @@ export function sampleExport(): ExportData {
       id: "running-2026",
       sportId: "running",
       sportName: "Running",
-      start: new Date(YEAR, 3, 12, 20, 0),
+      start: new Date(YEAR, 0, 4, 20, 0),
       distanceMeters: 1284 * MILE,
       movingSeconds: 142 * 3600,
       elevationMeters: 29080 * FOOT,
       calories: 89880,
-      maxHr: 182,
+      maxHr: null,
       avgHr: 154,
     },
     {
       id: "strength-2026",
       sportId: "strength",
       sportName: "Strength",
-      start: new Date(YEAR, 5, 15, 20, 30),
+      start: new Date(YEAR, 0, 3, 20, 30),
       distanceMeters: 0,
       movingSeconds: 88 * 3600,
       elevationMeters: 0,
@@ -83,18 +100,18 @@ export function sampleExport(): ExportData {
       id: "yoga-2026",
       sportId: "yoga",
       sportName: "Yoga",
-      start: new Date(YEAR, 9, 18, 21, 0),
+      start: new Date(YEAR, 0, 15, 21, 0),
       distanceMeters: 0,
       movingSeconds: 18 * 3600,
       elevationMeters: 0,
       calories: 5400,
-      maxHr: 194,
+      maxHr: null,
       avgHr: 96,
     },
   ]
 
   const maxByMonth = [176, 176, 176, 182, 184, 186, 190, 188, 192, 194, 194, 194]
-  for (const month of [1, 2, 4, 5, 6, 8, 10, 11]) {
+  for (const month of [1, 2, 3, 4, 5, 6, 8, 9, 10, 11]) {
     const runningDay = POSTER_DAYS[month].indexOf("R") + 1
     activities.push({
       id: `hr-${month}`,
@@ -112,25 +129,28 @@ export function sampleExport(): ExportData {
 
   // The picked calendar, minus the days that would stretch the 47-day run past Aug 3–Sep 18.
   const skip = new Set(["2026-08-01", "2026-08-02", "2026-09-19", "2026-09-20", "2026-09-21"])
+  const posterDay = (code: string, month: number, day: number, seconds: number) => {
+    const sport = POSTER_SPORT[code]
+    if (!sport) return
+    const date = `${YEAR}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+    if (skip.has(date)) return
+    activities.push({
+      id: `day-${date}-${seconds}`,
+      sportId: sport[0],
+      sportName: sport[1],
+      start: new Date(YEAR, month, day, 20, 15),
+      distanceMeters: 0,
+      movingSeconds: seconds,
+      elevationMeters: 0,
+      calories: 0,
+      maxHr: null,
+      avgHr: null,
+    })
+  }
   POSTER_DAYS.forEach((row, month) => {
     for (let index = 0; index < row.length; index++) {
-      const sport = POSTER_SPORT[row[index]]
-      if (!sport) continue
-      const day = index + 1
-      const date = `${YEAR}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
-      if (skip.has(date)) continue
-      activities.push({
-        id: `day-${date}`,
-        sportId: sport[0],
-        sportName: sport[1],
-        start: new Date(YEAR, month, day, 20, 15),
-        distanceMeters: 0,
-        movingSeconds: 2,
-        elevationMeters: 0,
-        calories: 0,
-        maxHr: null,
-        avgHr: null,
-      })
+      posterDay(row[index], month, index + 1, 2)
+      posterDay(POSTER_SECOND[month][index], month, index + 1, 1)
     }
   })
 
@@ -152,6 +172,7 @@ export function sampleExport(): ExportData {
         activeSeconds: (523 * 3600) / dayCount,
         calories: 241500 / dayCount,
         restingHr: band(t, 54, 52),
+        avgHr: 70,
         vo2: band(t, 52.4, 48.6),
         hrv: band(t, 58, 41),
         floorsMeters: (46528 * FOOT) / dayCount,
@@ -187,7 +208,7 @@ export function sampleExport(): ExportData {
       }
       sleeps.push({
         date,
-        seconds: 5 * 3600 + 38 * 60,
+        seconds: 5 * 3600 + 37 * 60 + 53,
         score: 61,
         bedMinutes: 1 * 60 + 14,
         wakeMinutes: 6 * 60 + 52,
@@ -202,4 +223,10 @@ function band(t: number, start: number, end: number): number {
   if (t < 0.25) return start
   if (t > 0.75) return end
   return start + ((t - 0.25) / 0.5) * (end - start)
+}
+
+/** The sample recap. The designed deck ends on The Relentless Grinder, so the sample pins it. */
+export function sampleRecap(): Recap | null {
+  const recap = buildRecap(sampleExport())
+  return recap ? { ...recap, persona: "grinder" } : null
 }

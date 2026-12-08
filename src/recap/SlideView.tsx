@@ -1,17 +1,9 @@
+import type { CSSProperties } from "react"
 import type { Slide } from "./slides"
+import type { DayMark } from "./stats"
 
-const SPORT_COLOR: Record<string, string> = {
-  running: "#ff4d2e",
-  treadmill_running: "#ff4d2e",
-  cycling: "#3b82f6",
-  walking: "#22c55e",
-  hiking: "#22c55e",
-  strength: "#c6ff3a",
-  yoga: "#a855f7",
-  other: "#ffd166",
-}
-
-const HABIT_COLOR: Record<string, string> = {
+/** Calendar colors, shared by the streak calendar, its legend and the share card. */
+const DAY_COLOR: Record<string, string> = {
   running: "#ff5a1f",
   treadmill_running: "#ff5a1f",
   cycling: "#1e9bff",
@@ -20,6 +12,27 @@ const HABIT_COLOR: Record<string, string> = {
   strength: "#c6ff00",
   yoga: "#b57bff",
   other: "#ffd166",
+}
+
+/** Top-five pills by rank: color, ink, and a width that steps down like the bars of a chart. */
+const PILL_STYLES = [
+  { bg: "#2b0a7a", ink: "#fff" },
+  { bg: "#5b1bff", ink: "#fff" },
+  { bg: "#fff1f8", ink: "#2b0a7a" },
+  { bg: "#1a0533", ink: "#ff2e93" },
+  { bg: "#9b1cff", ink: "#fff" },
+]
+const PILL_WIDTHS = [484, 460, 412, 368, 348]
+
+/** Share-card list markers: a different shape per sport. */
+const SHARE_MARK: Record<string, { color: string; shape: "ring" | "dot" | "square" | "triangle" | "diamond" }> = {
+  cycling: { color: "#1e9bff", shape: "ring" },
+  running: { color: "#ff5a1f", shape: "dot" },
+  treadmill_running: { color: "#ff5a1f", shape: "dot" },
+  strength: { color: "#c6ff00", shape: "square" },
+  walking: { color: "#22c55e", shape: "triangle" },
+  hiking: { color: "#22c55e", shape: "triangle" },
+  yoga: { color: "#b57bff", shape: "diamond" },
 }
 
 export default function SlideView({
@@ -31,70 +44,58 @@ export default function SlideView({
 }) {
   const view = slide.view
   return (
-    <article className={`recap-story theme-${slide.theme}`} aria-live="polite">
+    <article className="rs-slide" aria-live="polite">
       <Backdrop theme={slide.theme} />
       {view.kind === "intro" && (
         <>
-          <h1 className="recap-display">
-            Top {Math.max(view.sports.length, 1)}
-            <br />
-            Activities
-            <br />
-            of {view.year}
+          <h1 className="rs-intro-title">
+            <span className="rs-intro-l1">Top {Math.max(view.sports.length, 1)}</span>
+            <span className="rs-intro-l2">Activities</span>
+            <span className="rs-intro-l3">of {view.year}</span>
           </h1>
-          <ul className="recap-pills">
-            {view.sports.map((sport) => (
-              <li key={sport.id} style={{ background: pillBackground(sport.id), color: pillInk(sport.id) }}>
-                <span className="recap-pill-name">
+          <ul className="rs-pills">
+            {view.sports.map((sport, index) => {
+              const style = PILL_STYLES[index] ?? PILL_STYLES[0]
+              return (
+                <li
+                  key={sport.id}
+                  style={{ background: style.bg, color: style.ink, width: PILL_WIDTHS[index] ?? 340 }}
+                >
                   <SportIcon id={sport.id} />
-                  {sport.name}
-                </span>
-                <strong>{sport.hours} <small>hrs</small></strong>
-              </li>
-            ))}
+                  <span className="rs-pill-name">{sport.name}</span>
+                  <strong>{sport.hours} hrs</strong>
+                </li>
+              )
+            })}
           </ul>
-          <p className="recap-roastbox">{slide.line}</p>
+          <p className="rs-roastbox">{slide.line}</p>
         </>
       )}
       {view.kind === "sport" && (
         <>
-          <p className="recap-kicker">{slide.kicker}</p>
-          <h1 className="recap-display recap-miles">{view.miles}</h1>
-          <p className="recap-unit">miles</p>
-          {view.city && (
-            <div className="recap-route">
-              <span>NYC</span>
-              <span className="recap-route-line">
-                <i style={{ left: `${Math.round(view.progress * 100)}%` }} />
-              </span>
-              <span>{view.city}</span>
-            </div>
-          )}
-          <p className="recap-line">{slide.line}</p>
-          <div className="recap-hours">
-            <Clock />
-            <div>
-              <span>Moved</span>
-              <strong>{view.hours} hours</strong>
-            </div>
-          </div>
-          <div className="recap-split">
-            <div>
-              <span>Elevation climbed</span>
-              <Figure value={view.elevationFeet ?? "–"} />
+          <p className="rs-kicker">{slide.kicker}</p>
+          <h1 className="rs-bignum">{view.miles}</h1>
+          <p className="rs-bigunit">Miles</p>
+          {view.city && <Route city={view.city} progress={view.progress} passed={false} />}
+          <p className="rs-line">{slide.line}</p>
+          <HoursPill label="Moved" hours={view.hours} />
+          <div className="rs-tiles">
+            <div className="rs-tile">
+              <span className="rs-tile-label">Elevation climbed</span>
+              <span className="rs-tile-figure">{view.elevationFeet ?? "–"}</span>
               {view.buildings && (
-                <span className="recap-statrow">
+                <span className="rs-tile-count">
                   {view.landmark === "liberty" ? <Liberty /> : <Tower />}
                   <b>{view.buildings}</b>
                 </span>
               )}
               <em>{view.landmark === "liberty" ? "Statue of Liberty" : "Empire State Building"}</em>
             </div>
-            <div className="is-light">
-              <span>Calories burned</span>
-              <Figure value={view.calories ?? "–"} />
+            <div className="rs-tile is-light">
+              <span className="rs-tile-label">Calories burned</span>
+              <span className="rs-tile-figure">{view.calories ?? "–"}</span>
               {view.foodCount && (
-                <span className="recap-statrow">
+                <span className="rs-tile-count">
                   <FoodIcon name={view.foodName} />
                   <b>{view.foodCount}</b>
                 </span>
@@ -102,83 +103,76 @@ export default function SlideView({
               <em>{foodLabel(view.foodName)}</em>
             </div>
           </div>
-          {view.foodLine && <p className="recap-line">{view.foodLine}</p>}
+          {view.foodLine && <p className="rs-line rs-foot">{view.foodLine}</p>}
         </>
       )}
       {view.kind === "lifting" && (
         <>
-          <p className="recap-kicker">{slide.kicker}</p>
+          <p className="rs-kicker">{slide.kicker}</p>
           {view.elephants != null ? (
             <>
-              <h1 className="recap-display recap-lime">{formatElephants(view.elephants)}</h1>
-              <p className="recap-unit">elephants</p>
-              <p className="recap-sub">{view.pounds} · {view.hours} hours</p>
-              {view.calories ? <p className="recap-sub">Calories burned · {view.calories}</p> : null}
-              <div className="recap-herd" aria-hidden="true">
-                {Array.from({ length: Math.min(80, Math.max(1, Math.round(view.elephants))) }).map((_, index, herd) => (
-                  <Elephant key={index} light={index === herd.length - 1 && herd.length > 1} />
-                ))}
+              <h1 className="rs-lift-num">{formatElephants(view.elephants)}</h1>
+              <p className="rs-lift-unit">Elephants</p>
+              <p className="rs-lift-sub">
+                {view.pounds} · {view.hours} hours
+              </p>
+              {view.calories ? <p className="rs-lift-sub">Calories burned · {view.calories}</p> : null}
+              <div className="rs-herd" aria-hidden="true">
+                {Array.from({ length: Math.min(100, Math.max(1, Math.round(view.elephants))) }).map(
+                  (_, index, herd) => (
+                    <Elephant key={index} light={index === herd.length - 1 && herd.length > 1} />
+                  ),
+                )}
               </div>
             </>
           ) : (
             <>
-              <h1 className="recap-display recap-lime">{view.hours}</h1>
-              <p className="recap-unit">hours</p>
-              {view.calories && <p className="recap-sub">{view.calories}</p>}
+              <h1 className="rs-lift-num">{view.hours}</h1>
+              <p className="rs-lift-unit">Hours</p>
+              {view.calories && <p className="rs-lift-sub">Calories burned · {view.calories}</p>}
             </>
           )}
-          <p className="recap-line recap-tape-line">{slide.line}</p>
+          <div className="rs-tape">
+            <p>{slide.line}</p>
+          </div>
         </>
       )}
       {view.kind === "steps" && (
         <>
-          <p className="recap-kicker">All-day steps</p>
-          <h1 className="recap-display recap-miles">{view.miles ?? view.steps}</h1>
-          <p className="recap-unit">{view.miles ? "miles" : "steps"}</p>
-          {view.city && (
-            <div className="recap-route">
-              <span>NYC</span>
-              <span className="recap-route-line">
-                <i style={{ left: `${Math.round(view.progress * 100)}%` }} />
-              </span>
-              <span>{view.city}</span>
-            </div>
-          )}
-          <p className="recap-line">{slide.line}</p>
-          {view.activeHours && (
-            <div className="recap-hours">
-              <Clock />
-              <div>
-                <span>Active</span>
-                <strong>{view.activeHours} hours</strong>
-              </div>
-            </div>
-          )}
-          <div className="recap-split recap-days">
+          <p className="rs-kicker">All-day steps</p>
+          <h1 className="rs-steps-num">
+            {view.miles ?? view.steps}
+            <br />
+            {view.miles ? "Miles" : "Steps"}
+          </h1>
+          {view.city && <Route city={view.city} progress={view.progress} passed={view.passed} />}
+          <p className="rs-line">{slide.line}</p>
+          {view.activeHours && <HoursPill label="Active" hours={view.activeHours} />}
+          <div className="rs-tiles rs-days">
             {view.best && (
-              <div className="recap-day">
-                <span>Best day</span>
-                <b className="recap-daydate">{view.best.date}</b>
-                <strong>{view.best.steps}</strong>
+              <div className="rs-tile">
+                <span className="rs-tile-label">Best day</span>
+                <span className="rs-tile-figure">{view.best.date}</span>
+                <b className="rs-day-steps">{view.best.steps}</b>
                 <em>steps</em>
               </div>
             )}
             {view.lowest && (
-              <div className="recap-day">
-                <span>Lowest day</span>
-                <b className="recap-daydate">{view.lowest.date}</b>
-                <strong>{view.lowest.steps}</strong>
+              <div className="rs-tile">
+                <span className="rs-tile-label">Lowest day</span>
+                <span className="rs-tile-figure">{view.lowest.date}</span>
+                <b className="rs-day-steps">{view.lowest.steps}</b>
                 <em>steps</em>
               </div>
             )}
           </div>
-          <div className="recap-split">
+          <div className="rs-tiles">
             {view.elevationFeet && (
-              <div>
-                <span>Elevation climbed</span>
-                <Figure value={view.elevationFeet} />
+              <div className="rs-tile">
+                <span className="rs-tile-label">Elevation climbed</span>
+                <span className="rs-tile-figure">{view.elevationFeet}</span>
                 {view.buildings && (
-                  <span className="recap-statrow">
+                  <span className="rs-tile-count">
                     <Tower />
                     <b>{view.buildings}</b>
                   </span>
@@ -187,11 +181,11 @@ export default function SlideView({
               </div>
             )}
             {view.calories && (
-              <div className="is-light">
-                <span>Calories burned</span>
-                <Figure value={view.calories} />
+              <div className="rs-tile is-light">
+                <span className="rs-tile-label">Calories burned</span>
+                <span className="rs-tile-figure">{view.calories}</span>
                 {view.foodCount && (
-                  <span className="recap-statrow">
+                  <span className="rs-tile-count">
                     <FoodIcon name="pizzas" />
                     <b>{view.foodCount}</b>
                   </span>
@@ -200,40 +194,41 @@ export default function SlideView({
               </div>
             )}
           </div>
-          {view.foodLine && <p className="recap-line">{view.foodLine}</p>}
+          {view.foodLine && <p className="rs-line">{view.foodLine}</p>}
         </>
       )}
       {view.kind === "habits" && (
         <>
-          <p className="recap-kicker">Longest streak</p>
-          <h1 className="recap-display">{view.streak} days</h1>
-          {view.range && <p className="recap-sub">{view.range}</p>}
-          <div className="recap-calcard">
+          <p className="rs-kicker">Longest streak</p>
+          <h1 className="rs-streak">{view.streak} days</h1>
+          {view.range && <p className="rs-range">{view.range}</p>}
+          <div className="rs-calcard">
             <YearGrid marks={view.calendar} />
-            <div className="recap-legend">
-              <span><i style={{ background: HABIT_COLOR.running }} /> Run</span>
-              <span><i style={{ background: HABIT_COLOR.cycling }} /> Bike</span>
-              <span><i style={{ background: HABIT_COLOR.strength }} /> Lift</span>
-              <span><i style={{ background: HABIT_COLOR.walking }} /> Walk</span>
-              <span><i style={{ background: HABIT_COLOR.yoga }} /> Yoga</span>
+            <div className="rs-legend">
+              <span><i style={{ background: DAY_COLOR.running }} /> Run</span>
+              <span><i style={{ background: DAY_COLOR.cycling }} /> Bike</span>
+              <span><i style={{ background: DAY_COLOR.strength }} /> Lift</span>
+              <span><i style={{ background: DAY_COLOR.walking }} /> Walk</span>
+              <span><i style={{ background: DAY_COLOR.yoga }} /> Yoga</span>
             </div>
           </div>
-          <div className="recap-stickers">
-            {view.stickers.map((sticker) => (
-              <span key={sticker}>{sticker}</span>
+          <div className="rs-stickers">
+            {view.stickers.map((sticker, index) => (
+              <span key={sticker} className={`rs-sticker is-${index}`}>
+                {sticker}
+              </span>
             ))}
           </div>
-          <p className="recap-line">{slide.line}</p>
+          <p className="rs-line rs-foot">{slide.line}</p>
         </>
       )}
       {view.kind === "sleep" && (
         <>
-          <p className="recap-kicker">How you slept</p>
-          <Moon />
-          <h1 className="recap-display">
+          <p className="rs-kicker">How you slept</p>
+          <h1 className="rs-sleep-num">
             {view.hours} <small>hrs</small>
           </h1>
-          <p className="recap-sub">total time slept this year</p>
+          <p className="rs-sleep-sub">total time slept this year</p>
           <SleepTile
             title="Average sleep"
             score={view.avgScore ?? "–"}
@@ -243,58 +238,62 @@ export default function SlideView({
           />
           {view.best && <SleepTile {...view.best} />}
           {view.worst && <SleepTile {...view.worst} />}
-          <p className="recap-line">{slide.line}</p>
+          <p className="rs-line rs-foot">{slide.line}</p>
         </>
       )}
       {view.kind === "heart" && (
         <>
-          <p className="recap-kicker">Heart</p>
-          <p className="recap-estimated">Estimated</p>
-          <h1 className="recap-display recap-heart-title">{view.beats ?? "Heart"}</h1>
-          {view.bpmNote && <p className="recap-sub">{view.bpmNote}</p>}
-          {view.rows.map((row, index) => (
-            <div key={row.label} className="recap-gauge">
-              <div className="recap-gauge-top">
-                <span>{row.label}</span>
-                <strong>{row.value}</strong>
+          <p className="rs-kicker">Heart</p>
+          <p className="rs-estimated">Estimated</p>
+          <h1 className="rs-beats">{view.beats ?? "All year"}</h1>
+          {view.bpmNote && <p className="rs-bpm">{view.bpmNote}</p>}
+          <div className="rs-gauges">
+            {view.rows.map((row, index) => (
+              <div key={row.label} className="rs-gauge">
+                <div className="rs-gauge-top">
+                  <span>{row.label}</span>
+                  <strong>{row.value}</strong>
+                </div>
+                <Spark points={row.points} tone={SPARK_TONES[index] ?? SPARK_TONES[0]} peak={index === 1} />
               </div>
-              <Spark points={row.points} />
-              {index === view.rows.length - 1 ? <MonthAxis /> : null}
-            </div>
-          ))}
-          <p className="recap-line">{slide.line}</p>
+            ))}
+            <MonthAxis />
+          </div>
+          <p className="rs-line">{slide.line}</p>
           <Pulse />
         </>
       )}
       {view.kind === "persona" && (
         <>
-          <p className="recap-kicker">Your {slide.kicker.replace(" persona", "")} persona</p>
-          <Ring text={view.ring} stat={view.stat} statSize={view.statSize} label={view.label} />
-          <p className="recap-personatop">{view.nameTop}</p>
-          <h1 className="recap-display">{view.nameBig}</h1>
-          <p className="recap-line recap-persona-line">{slide.line}</p>
+          <p className="rs-kicker rs-center">Your {slide.kicker.replace(" persona", "")} persona</p>
+          <Ring text={view.ring} stat={view.stat} label={view.label} />
+          <h1 className="rs-persona-name">
+            <span className="rs-persona-top">{view.nameTop}</span>
+            <span className="rs-persona-big">{view.nameBig}</span>
+          </h1>
+          <p className="rs-persona-line">{slide.line}</p>
         </>
       )}
       {view.kind === "share" && (
         <>
-          <div className="recap-sharehead">
-            <h1 className="recap-display">{view.year}</h1>
+          <div className="rs-sharehead">
+            <h1>{view.year}</h1>
             <p>
               {view.personaTop}
               <strong>{view.personaBig}</strong>
             </p>
           </div>
-          <ol className="recap-toplist">
+          <ol className="rs-toplist">
             {view.sports.map((sport, index) => (
               <li key={sport.id}>
-                <span>{index + 1}</span>
-                <i style={{ background: SPORT_COLOR[sport.id] ?? SPORT_COLOR.other }} />
+                <span className="rs-rank">{index + 1}</span>
+                <ShareMark id={sport.id} />
                 <em>{sport.name}</em>
                 <strong>{sport.hours}h</strong>
               </li>
             ))}
           </ol>
-          <div className="recap-sharetile">
+          <div className="rs-sharetiles">
             {view.tiles.map((tile) => (
               <div key={tile.label}>
                 <strong style={{ color: tile.color }}>{tile.value}</strong>
@@ -303,14 +302,37 @@ export default function SlideView({
             ))}
           </div>
           <YearGrid marks={view.calendar} compact />
-          {view.sample && <p className="recap-line">{slide.line}</p>}
-          {!view.sample && <p className="recap-sub">{slide.line}</p>}
-          <button type="button" className="recap-sharebtn" onClick={onShare}>
+          <button type="button" className="rs-sharebtn" onClick={onShare}>
             Share to story
           </button>
         </>
       )}
     </article>
+  )
+}
+
+function Route({ city, progress, passed }: { city: string; progress: number; passed: boolean }) {
+  return (
+    <div className={passed ? "rs-route is-passed" : "rs-route"}>
+      <span>NYC</span>
+      <span className="rs-route-line">
+        {!passed && <i style={{ left: `${Math.round(Math.min(progress, 0.97) * 100)}%` }} />}
+      </span>
+      <span>{city}</span>
+      {passed && <i className="rs-route-end" />}
+    </div>
+  )
+}
+
+function HoursPill({ label, hours }: { label: string; hours: string }) {
+  return (
+    <div className="rs-hours">
+      <Clock />
+      <div>
+        <span>{label}</span>
+        <strong>{hours} hours</strong>
+      </div>
+    </div>
   )
 }
 
@@ -327,51 +349,43 @@ function SleepTile({
   wake: string
   duration: string
 }) {
+  const [head, ...rest] = title.split(/ (?=[A-Z][a-z]{2} \d)/)
   return (
-    <div className="recap-sleeptile">
-      <p>{title}</p>
-      <div>
-        <span><b>{score}</b> Sleep score</span>
-        <span><b>{bed}</b> Bedtime</span>
-        <span><b>{wake}</b> Wake-up</span>
+    <div className="rs-sleeptile">
+      <p>
+        {head}
+        {rest.length ? <b>{rest.join(" ")}</b> : null}
+      </p>
+      <div className="rs-sleeprow">
+        <span><b>{score}</b>Sleep score</span>
+        <span><b>{bed}</b>Bedtime</span>
+        <span><b>{wake}</b>Wake-up</span>
       </div>
-      <em>total time slept {duration}</em>
+      <p className="rs-sleeptotal">
+        total time slept <b>{duration}</b>
+      </p>
     </div>
   )
 }
 
-function YearGrid({
-  marks,
-  compact = false,
-}: {
-  marks: { date: string; sportId: string }[]
-  compact?: boolean
-}) {
-  const byDate = new Map(marks.map((mark) => [mark.date, mark.sportId]))
+function YearGrid({ marks, compact = false }: { marks: DayMark[]; compact?: boolean }) {
+  const byDate = new Map(marks.map((mark) => [mark.date, mark]))
   const year = marks[0] ? Number(marks[0].date.slice(0, 4)) : new Date().getFullYear()
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-  const palette = compact ? SPORT_COLOR : HABIT_COLOR
   return (
-    <div className={compact ? "recap-cal is-compact" : "recap-cal"}>
+    <div className={compact ? "rs-cal is-compact" : "rs-cal"}>
       {months.map((label, month) => {
         const days = new Date(year, month + 1, 0).getDate()
-        const cells: (number | null)[] = compact
-          ? Array.from({ length: days }, (_, index) => index + 1)
-          : weekCells(year, month, days)
+        const cells = weekCells(year, month, days)
         return (
-          <div key={label}>
-            <span>{label}</span>
-            <div className={compact ? undefined : "recap-monthdays"}>
+          <div key={label} className="rs-month">
+            {!compact && <span>{label}</span>}
+            <div className="rs-monthdays">
               {cells.map((day, index) => {
                 if (day == null) return <i key={`${label}-${index}`} className="is-pad" />
                 const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
-                const sport = byDate.get(date)
-                return (
-                  <i
-                    key={date}
-                    style={{ background: sport ? (palette[sport] ?? palette.other) : undefined }}
-                  />
-                )
+                const mark = byDate.get(date)
+                return <i key={date} style={dayStyle(mark)} />
               })}
             </div>
           </div>
@@ -381,6 +395,14 @@ function YearGrid({
   )
 }
 
+function dayStyle(mark: DayMark | undefined): CSSProperties | undefined {
+  if (!mark) return undefined
+  const first = DAY_COLOR[mark.sportId] ?? DAY_COLOR.other
+  if (!mark.second) return { background: first }
+  const second = DAY_COLOR[mark.second] ?? DAY_COLOR.other
+  return { background: `linear-gradient(135deg, ${first} 50%, ${second} 50%)` }
+}
+
 function weekCells(year: number, month: number, days: number): (number | null)[] {
   const cells: (number | null)[] = Array.from({ length: new Date(year, month, 1).getDay() }, () => null)
   for (let day = 1; day <= days; day++) cells.push(day)
@@ -388,14 +410,18 @@ function weekCells(year: number, month: number, days: number): (number | null)[]
   return cells
 }
 
-function Spark({ points }: { points: (number | null)[] }) {
+/** Line colors for the heart rows, top to bottom. */
+const SPARK_TONES = ["#ff5a6e", "#ffc4cc", "#ffe8ec", "#ff5a6e"]
+
+function Spark({ points, tone, peak: markPeak }: { points: (number | null)[]; tone: string; peak: boolean }) {
+  const width = 440
   const values = points.filter((point): point is number => point != null)
-  if (values.length < 2) return <svg className="recap-spark" viewBox="0 0 120 28" />
+  if (values.length < 2) return <svg className="rs-spark" viewBox={`0 0 ${width} 40`} />
   const min = Math.min(...values)
   const max = Math.max(...values)
   const span = max - min
   const slots = Math.max(points.length - 1, 1)
-  const dots: { x: number; y: number }[] = []
+  const dots: { x: number; y: number; value: number }[] = []
   let d = ""
   let drawing = false
   points.forEach((point, index) => {
@@ -403,26 +429,29 @@ function Spark({ points }: { points: (number | null)[] }) {
       drawing = false
       return
     }
-    const x = (index / slots) * 120
-    const y = span === 0 ? 14 : 24 - ((point - min) / span) * 20
-    dots.push({ x, y })
+    const x = 2 + (index / slots) * (width - 4)
+    const y = span === 0 ? 20 : 34 - ((point - min) / span) * 28
+    dots.push({ x, y, value: point })
     d += `${drawing ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`
     drawing = true
   })
   const first = dots[0]
   const last = dots[dots.length - 1]
+  const peak = dots.reduce((best, dot) => (dot.value > best.value ? dot : best), first)
+  const showPeak = markPeak && peak !== first && peak !== last
   return (
-    <svg className="recap-spark" viewBox="0 0 120 28">
+    <svg className="rs-spark" viewBox={`0 0 ${width} 40`} style={{ color: tone }}>
       <path d={d} />
-      {first ? <circle cx={first.x} cy={first.y} r="1.8" /> : null}
-      {last && first && last !== first ? <circle cx={last.x} cy={last.y} r="1.8" /> : null}
+      {first ? <circle cx={first.x} cy={first.y} r="4" /> : null}
+      {last && last !== first ? <circle cx={last.x} cy={last.y} r="4" /> : null}
+      {showPeak ? <circle className="rs-peak" cx={peak.x} cy={peak.y} r="5" /> : null}
     </svg>
   )
 }
 
 function MonthAxis() {
   return (
-    <div className="recap-months" aria-hidden="true">
+    <div className="rs-months" aria-hidden="true">
       {"JFMAMJJASOND".split("").map((letter, index) => (
         <span key={index}>{letter}</span>
       ))}
@@ -430,87 +459,165 @@ function MonthAxis() {
   )
 }
 
-function Ring({
-  text,
-  stat,
-  statSize,
-  label,
-}: {
-  text: string
-  stat: string
-  statSize: number
-  label: string
-}) {
+function Ring({ text, stat, label }: { text: string; stat: string; label: string }) {
   const ring = text.toUpperCase()
   const id = `ring-${label.replace(/\s+/g, "-")}`
+  // Start at about eight o'clock and run clockwise once around, spread to fill the circle.
+  const r = 146
+  const start = (200 * Math.PI) / 180
+  const x0 = 170 + r * Math.cos(start)
+  const y0 = 170 - r * Math.sin(start)
+  const x1 = 170 - r * Math.cos(start)
+  const y1 = 170 + r * Math.sin(start)
+  const path = `M${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 1,1 ${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 1,1 ${x0.toFixed(2)},${y0.toFixed(2)}`
+  const length = 2 * Math.PI * r - 22
+  const arrow = stat.includes("→")
   return (
-    <div className="recap-ring">
-      <svg viewBox="0 0 170 170">
+    <div className="rs-ring">
+      <svg viewBox="0 0 340 340" aria-hidden="true">
         <defs>
-          <path id={id} d="M85,85 m-70,0 a70,70 0 1,1 140,0 a70,70 0 1,1 -140,0" />
+          <path id={id} d={path} />
         </defs>
-        <text fill="#fff" fontSize="11" fontWeight="800">
-          <textPath href={`#${id}`}>{ring}</textPath>
+        <text className="rs-ring-text">
+          <textPath href={`#${id}`} textLength={length} lengthAdjust="spacing">
+            {ring}
+          </textPath>
         </text>
       </svg>
-      <div>
-        <strong style={{ fontSize: statSize }}>{stat}</strong>
+      <div className="rs-ring-face">
+        <strong className={arrow ? "is-arrow" : stat.length >= 5 ? "is-long" : stat.length >= 4 ? "is-mid" : undefined}>
+          {arrow
+            ? stat.split("→").map((part, index) => (
+                <span key={index}>
+                  {index > 0 ? <i>→</i> : null}
+                  {part.trim()}
+                </span>
+              ))
+            : stat}
+        </strong>
         <span>{label}</span>
       </div>
     </div>
   )
 }
 
+function ShareMark({ id }: { id: string }) {
+  const mark = SHARE_MARK[id] ?? { color: DAY_COLOR.other, shape: "dot" as const }
+  return (
+    <svg className="rs-sharemark" viewBox="0 0 16 16" aria-hidden="true">
+      {mark.shape === "ring" && <circle cx="8" cy="8" r="5" fill="none" stroke={mark.color} strokeWidth="2.4" />}
+      {mark.shape === "dot" && <circle cx="8" cy="8" r="6" fill={mark.color} />}
+      {mark.shape === "square" && <rect x="2.5" y="2.5" width="11" height="11" fill={mark.color} />}
+      {mark.shape === "triangle" && <path d="M8 2 14.5 14h-13z" fill={mark.color} />}
+      {mark.shape === "diamond" && <path d="M8 1.5 14.5 8 8 14.5 1.5 8z" fill={mark.color} />}
+    </svg>
+  )
+}
+
 function Backdrop({ theme }: { theme: string }) {
+  if (theme === "intro") {
+    return (
+      <div className="rs-bg" aria-hidden="true">
+        <svg className="rs-halftone" viewBox="0 0 504 896">
+          <defs>
+            <pattern id="rs-halftone-dots" width="16" height="16" patternUnits="userSpaceOnUse">
+              <circle cx="7.5" cy="3.5" r="3" fill="#8a1a85" />
+            </pattern>
+            <clipPath id="rs-halftone-clip">
+              <circle cx="392" cy="220" r="160" />
+            </clipPath>
+          </defs>
+          <rect width="504" height="896" fill="url(#rs-halftone-dots)" clipPath="url(#rs-halftone-clip)" />
+        </svg>
+      </div>
+    )
+  }
+  if (theme === "running") {
+    return (
+      <div className="rs-bg" aria-hidden="true">
+        <i className="rs-streak-line is-a" />
+        <i className="rs-streak-line is-b" />
+        <i className="rs-streak-line is-c" />
+      </div>
+    )
+  }
   if (theme === "walking") {
     return (
-      <div className="recap-bg" aria-hidden="true">
-        <Foot className="recap-print is-a" />
-        <Foot className="recap-print is-b" />
-        <Foot className="recap-print is-c" />
-        <Foot className="recap-print is-d" />
-        <Foot className="recap-print is-e" />
-        <Foot className="recap-print is-f" />
+      <div className="rs-bg" aria-hidden="true">
+        {["a", "b", "c", "d", "e", "f"].map((key) => (
+          <Foot key={key} className={`rs-print is-${key}`} />
+        ))}
       </div>
     )
   }
   if (theme === "cycling") {
     return (
-      <div className="recap-bg" aria-hidden="true">
+      <div className="rs-bg" aria-hidden="true">
         <Wheel />
       </div>
     )
   }
   if (theme === "steps") {
     return (
-      <div className="recap-bg" aria-hidden="true">
-        <svg className="recap-skyline-svg" viewBox="0 0 504 180" preserveAspectRatio="xMidYMax slice">
+      <div className="rs-bg" aria-hidden="true">
+        <svg className="rs-skyline" viewBox="0 0 504 180" preserveAspectRatio="none">
           <g fill="currentColor">
-            <rect x="44" y="85" width="44" height="95" />
-            <rect x="132" y="102" width="26" height="78" />
-            <rect x="176" y="72" width="40" height="108" />
-            <rect x="220" y="64" width="24" height="116" />
-            <rect x="244" y="82" width="26" height="98" />
-            <rect x="270" y="94" width="16" height="86" />
-            <rect x="286" y="64" width="12" height="116" />
-            <rect x="298" y="16" width="34" height="164" />
-            <rect x="332" y="86" width="14" height="94" />
-            <rect x="346" y="120" width="14" height="60" />
-            <rect x="360" y="126" width="14" height="54" />
-            <rect x="376" y="64" width="20" height="116" />
-            <rect x="398" y="71" width="18" height="109" />
-            <rect x="418" y="71" width="66" height="109" />
+            <rect x="0" y="120" width="16" height="60" />
+            <rect x="16" y="84" width="28" height="96" />
+            <rect x="44" y="70" width="22" height="110" />
+            <rect x="66" y="100" width="22" height="80" />
+            <rect x="88" y="128" width="42" height="52" />
+            <rect x="132" y="92" width="26" height="88" />
+            <rect x="158" y="108" width="26" height="72" />
+            <rect x="184" y="60" width="34" height="120" />
+            <rect x="218" y="80" width="22" height="100" />
+            <rect x="240" y="78" width="28" height="102" />
+            <rect x="268" y="96" width="22" height="84" />
+            <rect x="290" y="20" width="36" height="160" />
+            <rect x="326" y="86" width="18" height="94" />
+            <rect x="344" y="62" width="30" height="118" />
+            <rect x="374" y="96" width="20" height="84" />
+            <rect x="394" y="64" width="24" height="116" />
+            <rect x="418" y="96" width="22" height="84" />
+            <rect x="440" y="70" width="20" height="110" />
+            <rect x="460" y="104" width="44" height="76" />
           </g>
         </svg>
       </div>
     )
   }
-  return <div className="recap-bg" aria-hidden="true" />
+  if (theme === "sleep") {
+    return (
+      <div className="rs-bg" aria-hidden="true">
+        <Moon />
+        <Stars />
+      </div>
+    )
+  }
+  return <div className="rs-bg" aria-hidden="true" />
+}
+
+const STAR_POINTS: [number, number, number][] = [
+  [147, 183, 1.6], [196, 129, 1.4], [320, 213, 1.4], [472, 160, 1.2], [229, 269, 1.6], [326, 270, 1.4],
+  [244, 276, 1.2], [183, 429, 1.8], [267, 435, 1.4], [145, 352, 1.2], [418, 368, 1.2], [470, 497, 1.4],
+  [207, 409, 1.2], [319, 587, 1.4], [72, 615, 1.2], [194, 660, 1.4], [440, 615, 1.2], [120, 706, 1.4],
+  [341, 757, 1.2], [470, 718, 1.4], [436, 806, 1.2], [96, 880, 1.2], [430, 863, 1.6], [356, 100, 1.2],
+  [452, 274, 1.2], [56, 462, 1.2], [300, 505, 1.2], [40, 760, 1.2], [260, 730, 1.2], [480, 400, 1.2],
+]
+
+function Stars() {
+  return (
+    <svg className="rs-stars" viewBox="0 0 504 896" aria-hidden="true">
+      {STAR_POINTS.map(([x, y, r]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r={r} />
+      ))}
+    </svg>
+  )
 }
 
 function SportIcon({ id }: { id: string }) {
   if (id === "cycling") return <Bike />
-  if (id === "walking" || id === "hiking") return <Foot className="recap-glyph" />
+  if (id === "walking" || id === "hiking") return <Sole />
   if (id === "strength") return <Dumbbell />
   if (id === "yoga") return <Yoga />
   return <Runner />
@@ -518,14 +625,14 @@ function SportIcon({ id }: { id: string }) {
 
 function Bike() {
   return (
-    <svg className="recap-glyph" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="5.5" cy="16.5" r="3.6" fill="none" stroke="currentColor" strokeWidth="2" />
-      <circle cx="18.5" cy="16.5" r="3.6" fill="none" stroke="currentColor" strokeWidth="2" />
+    <svg className="rs-glyph" viewBox="0 0 28 18" aria-hidden="true">
+      <circle cx="6" cy="12" r="4.6" fill="none" stroke="currentColor" strokeWidth="2.2" />
+      <circle cx="22" cy="12" r="4.6" fill="none" stroke="currentColor" strokeWidth="2.2" />
       <path
-        d="M5.5 16.5 10.2 7.2h4.6L18.5 16.5M10.2 7.2 14.6 16.5M8.4 7.2h4.2M14.2 5.2l2.4 2"
+        d="M6 12 11 4h7l4 8M11 4l3.6 8H22M9.6 2.4h4"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -535,10 +642,10 @@ function Bike() {
 
 function Runner() {
   return (
-    <svg className="recap-glyph" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="14.6" cy="3.8" r="2.1" fill="currentColor" />
+    <svg className="rs-glyph" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="15.4" cy="3.4" r="2.2" fill="currentColor" />
       <path
-        d="M13.6 6.4 10.2 11.2 13.2 12.8 10.4 20M10.2 11.2 6.6 9.6M13.4 12.2 18.2 9.2M14 13.4 17.6 20"
+        d="M14 7 10.4 12.4 14 14.4 11.2 21.6M10.4 12.4 6.4 11M13.8 8.2 18.6 10.4M10 15.4 5.6 21"
         fill="none"
         stroke="currentColor"
         strokeWidth="2.2"
@@ -551,25 +658,23 @@ function Runner() {
 
 function Dumbbell() {
   return (
-    <svg className="recap-glyph" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="1" y="6.5" width="4.2" height="11" rx="1" fill="currentColor" />
-      <rect x="5.2" y="8.5" width="2.3" height="7" fill="currentColor" />
-      <rect x="7.5" y="10.6" width="9" height="2.8" rx="0.6" fill="currentColor" />
-      <rect x="16.5" y="8.5" width="2.3" height="7" fill="currentColor" />
-      <rect x="18.8" y="6.5" width="4.2" height="11" rx="1" fill="currentColor" />
+    <svg className="rs-glyph" viewBox="0 0 28 14" aria-hidden="true">
+      <rect x="1" y="2" width="3" height="10" rx="0.6" fill="currentColor" />
+      <rect x="24" y="2" width="3" height="10" rx="0.6" fill="currentColor" />
+      <rect x="4" y="5.8" width="20" height="2.4" fill="currentColor" />
     </svg>
   )
 }
 
 function Yoga() {
   return (
-    <svg className="recap-glyph" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="4.2" r="1.7" fill="currentColor" />
+    <svg className="rs-glyph" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="3.4" r="2.1" fill="currentColor" />
       <path
-        d="M12 6.2v6.2M12 8.4 7.2 4.8M12 8.4 16.8 4.8M12 12.4 8.4 19.2M12 12.4 15.6 19.2"
+        d="M12 6.8v6.6M12 8.6 5.6 6.2M12 8.6l6.4-2.4M12 13.4 7.6 21M12 13.4 16.4 21"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.7"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -577,32 +682,40 @@ function Yoga() {
   )
 }
 
+function Sole() {
+  return (
+    <svg className="rs-glyph" viewBox="0 0 24 24" aria-hidden="true">
+      <ellipse cx="12" cy="14.6" rx="5.4" ry="7.4" fill="currentColor" />
+      <circle cx="9" cy="4.6" r="1.6" fill="currentColor" />
+      <circle cx="12.4" cy="3.6" r="1.7" fill="currentColor" />
+      <circle cx="15.6" cy="5" r="1.4" fill="currentColor" />
+    </svg>
+  )
+}
+
 function Foot({ className }: { className?: string }) {
   return (
-    <svg className={className ?? "recap-glyph"} viewBox="0 0 24 24" aria-hidden="true">
-      <ellipse cx="10.2" cy="15.2" rx="5.2" ry="6.2" fill="currentColor" transform="rotate(-22 10.2 15.2)" />
-      <circle cx="4.8" cy="8.2" r="2.15" fill="currentColor" />
-      <circle cx="8.6" cy="5.2" r="2.25" fill="currentColor" />
-      <circle cx="13" cy="5.4" r="2.05" fill="currentColor" />
-      <circle cx="16.6" cy="8.4" r="1.75" fill="currentColor" />
+    <svg className={className} viewBox="0 0 24 32" aria-hidden="true">
+      <ellipse cx="11" cy="20" rx="7" ry="10" fill="currentColor" transform="rotate(-12 11 20)" />
+      <circle cx="6.4" cy="6.4" r="2.2" fill="currentColor" />
+      <circle cx="10.6" cy="4" r="2.4" fill="currentColor" />
+      <circle cx="15" cy="4.6" r="2.1" fill="currentColor" />
+      <circle cx="18.4" cy="7.4" r="1.8" fill="currentColor" />
     </svg>
   )
 }
 
 function Wheel() {
-  const spokes = Array.from({ length: 8 }, (_, index) => {
-    const angle = (index / 8) * Math.PI * 2
-    return {
-      x: 100 + Math.cos(angle) * 78,
-      y: 100 + Math.sin(angle) * 78,
-    }
+  const spokes = Array.from({ length: 16 }, (_, index) => {
+    const angle = (index / 16) * Math.PI * 2
+    return { x: 200 + Math.cos(angle) * 190, y: 200 + Math.sin(angle) * 190 }
   })
   return (
-    <svg className="recap-wheel-svg" viewBox="0 0 200 200" aria-hidden="true">
-      <circle cx="100" cy="100" r="78" fill="none" stroke="currentColor" strokeWidth="10" />
-      <circle cx="100" cy="100" r="12" fill="none" stroke="currentColor" strokeWidth="6" />
+    <svg className="rs-wheel" viewBox="0 0 400 400" aria-hidden="true">
+      <circle cx="200" cy="200" r="190" fill="none" stroke="currentColor" strokeWidth="14" />
+      <circle cx="200" cy="200" r="16" fill="none" stroke="currentColor" strokeWidth="6" />
       {spokes.map((spoke) => (
-        <line key={`${spoke.x}-${spoke.y}`} x1="100" y1="100" x2={spoke.x} y2={spoke.y} stroke="currentColor" strokeWidth="3" />
+        <line key={`${spoke.x}-${spoke.y}`} x1="200" y1="200" x2={spoke.x} y2={spoke.y} stroke="currentColor" strokeWidth="3" />
       ))}
     </svg>
   )
@@ -610,43 +723,30 @@ function Wheel() {
 
 function Clock() {
   return (
-    <svg className="recap-clock" viewBox="0 0 36 36" aria-hidden="true">
-      <circle cx="18" cy="18" r="13" fill="#2a1208" stroke="currentColor" strokeWidth="2.6" />
-      <path d="M18 9.5v8.5l5.5 3.2" fill="none" stroke="#fff6ea" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className="rs-clock" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" strokeWidth="5" />
+      <path d="M32 16v17l10 6" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
-  )
-}
-
-function Figure({ value }: { value: string }) {
-  const parts = value.trim().split(/\s+/)
-  if (parts.length < 2) return <strong>{value}</strong>
-  const unit = parts.pop()
-  return (
-    <span className="recap-figure">
-      <strong>{parts.join(" ")}</strong>
-      <span className="recap-figure-unit">{unit}</span>
-    </span>
   )
 }
 
 function Tower() {
   return (
-    <svg className="recap-mark" viewBox="0 0 40 56" aria-hidden="true">
-      <rect x="19" y="0" width="2" height="7" fill="currentColor" />
-      <path fill="currentColor" d="M17 7h6l-1 5h-4z" />
-      <rect x="16" y="12" width="8" height="4" fill="currentColor" />
-      <rect x="14" y="16" width="12" height="5" fill="currentColor" />
-      <rect x="12" y="21" width="16" height="6" fill="currentColor" />
-      <rect x="9" y="27" width="22" height="16" fill="currentColor" />
-      <rect x="6" y="43" width="28" height="4" fill="currentColor" />
-      <rect x="4" y="47" width="32" height="5" fill="currentColor" />
+    <svg className="rs-mark" viewBox="0 0 26 74" aria-hidden="true">
+      <rect x="12.4" y="0" width="1.2" height="9" fill="currentColor" />
+      <path fill="currentColor" d="M11 9h4l1 7h-6z" />
+      <rect x="9" y="16" width="8" height="6" fill="currentColor" />
+      <rect x="7" y="22" width="12" height="8" fill="currentColor" />
+      <rect x="5" y="30" width="16" height="10" fill="currentColor" />
+      <rect x="3" y="40" width="20" height="14" fill="currentColor" />
+      <rect x="0" y="54" width="26" height="20" fill="currentColor" />
     </svg>
   )
 }
 
 function Liberty() {
   return (
-    <svg className="recap-mark recap-liberty" viewBox="0 0 25 71" aria-hidden="true">
+    <svg className="rs-mark" viewBox="0 0 25 71" aria-hidden="true">
       <path
         fill="currentColor"
         d="M16 21L16 23L15 23L15 27L16 27L16 35L17 35L17 41L19 41L19 42L20 42L20 47L21 47L21 53L22 53L22 57L25 57L25 61L22 61L22 71L3 71L3 61L0 61L0 57L1 57L1 53L2 53L2 42L3 42L3 41L4 41L4 35L5 35L5 22L8 22L8 20L7 20L7 16L5 16L5 15L6 15L6 9L7 9L7 13L8 13L8 14L9 14L9 9L10 9L10 12L11 12L11 14L12 14L12 10L13 10L13 12L14 12L14 14L15 14L15 13L17 13L17 11L18 11L18 9L19 9L19 1L20 1L20 0L21 0L21 2L22 2L22 3L21 3L21 7L20 7L20 9L22 9L22 10L21 10L21 12L20 12L20 14L19 14L19 16L18 16L18 18L17 18L17 20L16 20Z"
@@ -658,36 +758,44 @@ function Liberty() {
 function FoodIcon({ name }: { name: string }) {
   if (name === "cans") {
     return (
-      <svg className="recap-food" viewBox="0 0 32 48" aria-hidden="true">
-        <ellipse cx="16" cy="8" rx="9" ry="3.2" fill="#ff4d3a" />
-        <path d="M7 8h18v30c0 2.4-4 4.2-9 4.2S7 40.4 7 38V8z" fill="#e10600" />
-        <rect x="7" y="18" width="18" height="9" fill="#fff" />
-        <ellipse cx="16" cy="38" rx="9" ry="3.2" fill="#b00000" />
+      <svg className="rs-food is-can" viewBox="0 0 32 52" aria-hidden="true">
+        <rect x="3" y="4" width="26" height="44" rx="5" fill="#e3121b" />
+        <ellipse cx="16" cy="5" rx="12" ry="3.4" fill="#c9c9c9" />
+        <path d="M3 22c8-6 18 4 26-2v7c-8 6-18-4-26 2z" fill="#fff" />
+        <ellipse cx="16" cy="47.5" rx="12" ry="3" fill="#b30d14" />
       </svg>
     )
   }
   if (name === "slices") {
     return (
-      <svg className="recap-food" viewBox="0 0 40 40" aria-hidden="true">
-        <path d="M20 3 37 32c-5 5-24 5-34 0L20 3z" fill="#f6c445" />
-        <path d="M20 11 33 31c-4 3.4-18 3.4-26 0L20 11z" fill="#f0a020" />
-        <path d="M6 31.5c4.6 4 23.4 4 28 0" fill="none" stroke="#e39b12" strokeWidth="3.2" strokeLinecap="round" />
+      <svg className="rs-food" viewBox="0 0 60 60" aria-hidden="true">
+        <path d="M4 8c16-6 36-6 52 0L30 56z" fill="#ffcf33" />
+        <path d="M4 8c16-6 36-6 52 0l-2 5C38 8 22 8 6 13z" fill="#d9882b" />
       </svg>
     )
   }
   return (
-    <svg className="recap-food recap-pie" viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="32" r="28" fill="#c47a22" />
-      <circle cx="32" cy="32" r="22" fill="#f6d35b" />
-      <path d="M32 10v44M10 32h44M16.4 16.4l31.2 31.2M47.6 16.4 16.4 47.6" stroke="#c47a22" strokeWidth="2.6" />
-      <circle cx="32" cy="32" r="2.4" fill="#c47a22" />
+    <svg className="rs-food" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <radialGradient id="rs-cheese">
+          <stop offset="0" stopColor="#ffe9a6" />
+          <stop offset="1" stopColor="#f2b544" />
+        </radialGradient>
+      </defs>
+      <circle cx="32" cy="32" r="31" fill="#c47b28" />
+      <circle cx="32" cy="32" r="25.5" fill="url(#rs-cheese)" />
+      <path
+        d="M32 7v50M7 32h50M14 14l36 36M50 14 14 50"
+        stroke="#e39a3c"
+        strokeWidth="1.6"
+      />
     </svg>
   )
 }
 
 function Elephant({ light }: { light: boolean }) {
   return (
-    <svg className={light ? "recap-elephant is-light" : "recap-elephant"} viewBox="0 0 33 24" aria-hidden="true">
+    <svg className={light ? "rs-elephant is-light" : "rs-elephant"} viewBox="0 0 33 24" aria-hidden="true">
       <path
         fill="currentColor"
         d="M8 0H16L17 1H19L22 2L23 1H28L30 3V4L31 5V9L32 10V20L31 21V22H30V20L31 19V11L30 10L29 11H28L27 12H24L20 16V23H17V18L16 17H8L7 16H6L5 17V23H2V13L0 11V6L2 4V3H3L4 2H5L6 1H7Z"
@@ -698,16 +806,22 @@ function Elephant({ light }: { light: boolean }) {
 
 function Moon() {
   return (
-    <svg className="recap-moon" viewBox="0 0 48 48" aria-hidden="true">
-      <path fill="#ffe14a" d="M28 6a16 16 0 1 0 14 24A18 18 0 0 1 28 6z" />
+    <svg className="rs-moon" viewBox="0 0 80 80" aria-hidden="true">
+      <path fill="#ffd95a" d="M52 4a36 36 0 1 0 24 58A40 40 0 0 1 52 4z" />
     </svg>
   )
 }
 
 function Pulse() {
   return (
-    <svg className="recap-pulse" viewBox="0 0 280 48" aria-hidden="true">
-      <path d="M0 24h40l12-16 16 32 12-16h28l10-14 14 28 10-14h138" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+    <svg className="rs-pulse" viewBox="0 0 380 110" aria-hidden="true">
+      <path
+        d="M0 55h52L72 8l20 100 22-56h50L182 6l30 100 24-74 20 23h124"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="6"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }
@@ -717,21 +831,6 @@ function foodLabel(name: string): string {
   if (name === "cans") return "classic Coke cans"
   if (name === "slices") return "cheese pizza slices"
   return name
-}
-
-function pillBackground(id: string): string {
-  if (id === "running") return "linear-gradient(90deg,#5b4dff,#7c5cff)"
-  if (id === "cycling") return "#24143f"
-  if (id === "strength") return "#f4f0ff"
-  if (id === "walking") return "#2a0848"
-  if (id === "yoga") return "linear-gradient(90deg,#7c5cff,#c084fc)"
-  return "#ffffff"
-}
-
-function pillInk(id: string): string {
-  if (id === "strength") return "#24143f"
-  if (id === "walking") return "#ff4d9a"
-  return "#fff"
 }
 
 function formatElephants(value: number): string {

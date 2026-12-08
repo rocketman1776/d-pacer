@@ -3,7 +3,7 @@ import type { Activity, Daily, ExportData, SleepNight, StrengthSet } from "./typ
 const MILE = 1609.344
 const FOOT = 0.3048
 
-export const PIZZA_KCAL = 720
+export const PIZZA_KCAL = 2000
 export const STEPS_PIE_KCAL = 2000
 export const CAN_KCAL = 140
 export const SLICE_KCAL = 285
@@ -56,7 +56,8 @@ export type PersonaKey =
   | "dawn"
   | "afternoon"
 
-export type DayMark = { date: string; sportId: string }
+/** A day on the calendar: its longest sport, and a second sport when the day had one. */
+export type DayMark = { date: string; sportId: string; second?: string }
 
 export type SleepExtreme = {
   date: string
@@ -118,7 +119,7 @@ export type Recap = {
     vo2End: number | null
     estimatedBeats: number | null
     rateBpm: number | null
-    rateIsResting: boolean
+    rateFromDailies: boolean
     restingStart: number | null
     restingEnd: number | null
     maxStart: number | null
@@ -415,17 +416,21 @@ function habitStat(activities: Activity[], sports: SportStat[]): Recap["habits"]
 }
 
 function calendarMarks(activities: Activity[]): DayMark[] {
-  const best = new Map<string, { sportId: string; seconds: number }>()
+  const days = new Map<string, Map<string, number>>()
   for (const activity of activities) {
     const key = dayKey(activity.start)
-    const current = best.get(key)
-    if (!current || activity.movingSeconds > current.seconds) {
-      best.set(key, { sportId: activity.sportId, seconds: activity.movingSeconds })
-    }
+    const sports = days.get(key) ?? new Map<string, number>()
+    sports.set(activity.sportId, (sports.get(activity.sportId) ?? 0) + activity.movingSeconds)
+    days.set(key, sports)
   }
-  return [...best.entries()]
+  return [...days.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, mark]) => ({ date, sportId: mark.sportId }))
+    .map(([date, sports]) => {
+      const ranked = [...sports.entries()].sort((a, b) => b[1] - a[1])
+      return ranked[1]
+        ? { date, sportId: ranked[0][0], second: ranked[1][0] }
+        : { date, sportId: ranked[0][0] }
+    })
 }
 
 function sleepStat(nights: SleepNight[]): Recap["sleep"] {
@@ -492,8 +497,12 @@ function heartStat(
   const restingHr = resting.length ? average(resting) : null
   const vo2Start = vo2Days[0]?.vo2 ?? null
   const vo2End = vo2Days[vo2Days.length - 1]?.vo2 ?? null
-  const rateIsResting = restingHr != null
-  const rate = restingHr ?? (avgs.length >= 3 ? average(avgs) : null)
+  const allDay = dailies
+    .map((daily) => daily.avgHr)
+    .filter((hr): hr is number => hr != null && hr > 0)
+  const allDayHr = allDay.length >= 30 ? average(allDay) : null
+  const rateFromDailies = allDayHr != null || restingHr != null
+  const rate = allDayHr ?? restingHr ?? (avgs.length >= 3 ? average(avgs) : null)
   const estimatedBeats =
     rate != null ? Math.round(rate * 60 * 24 * daysInYear(year)) : null
   const restingEnds = ends(
@@ -524,7 +533,7 @@ function heartStat(
     vo2End,
     estimatedBeats,
     rateBpm: rate,
-    rateIsResting,
+    rateFromDailies,
     restingStart: restingEnds.start,
     restingEnd: restingEnds.end,
     maxStart: maxEnds.start,

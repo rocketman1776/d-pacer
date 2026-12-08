@@ -6,6 +6,7 @@ const FOOT = 0.3048
 export const PIZZA_KCAL = 720
 export const CAN_KCAL = 140
 export const SLICE_KCAL = 285
+export const SANDWICH_KCAL = 420
 export const ELEPHANT_LB = 13000
 
 export const CITIES: { name: string; miles: number }[] = [
@@ -56,6 +57,7 @@ export type Recap = {
     miles: number | null
     activeHours: number
     calories: number
+    quietest: { date: string; steps: number } | null
   } | null
   habits: {
     streak: number
@@ -72,6 +74,7 @@ export type Recap = {
     avgScore: number | null
     avgBed: string | null
     avgWake: string | null
+    worst: { date: string; seconds: number; score: number | null } | null
   } | null
   heart: {
     maxHr: number | null
@@ -231,12 +234,22 @@ function stepStat(dailies: Daily[]): Recap["steps"] {
     (sum, daily) => sum + (daily.steps > 0 ? daily.distanceMeters : 0),
     0,
   )
+  const quietest = dailies.reduce<{ date: string; steps: number } | null>(
+    (best, daily) => {
+      if (daily.steps <= 0) return best
+      if (!best || daily.steps < best.steps)
+        return { date: daily.date, steps: daily.steps }
+      return best
+    },
+    null,
+  )
   return {
     count,
     miles: meters > 0 ? meters / MILE : null,
     activeHours:
       dailies.reduce((sum, daily) => sum + daily.activeSeconds, 0) / 3600,
     calories: dailies.reduce((sum, daily) => sum + daily.calories, 0),
+    quietest,
   }
 }
 
@@ -301,6 +314,9 @@ function sleepStat(nights: SleepNight[]): Recap["sleep"] {
   const wakes = nights
     .map((night) => night.wakeMinutes)
     .filter((minute): minute is number => minute != null)
+  const worstNight = nights.reduce((worst, night) =>
+    night.seconds < worst.seconds ? night : worst,
+  )
   return {
     hours: seconds / 3600,
     shutDays: seconds / 86400,
@@ -308,6 +324,11 @@ function sleepStat(nights: SleepNight[]): Recap["sleep"] {
     avgScore: scores.length ? average(scores) : null,
     avgBed: beds.length ? formatClock(circularMean(beds)) : null,
     avgWake: wakes.length ? formatClock(circularMean(wakes)) : null,
+    worst: {
+      date: worstNight.date,
+      seconds: worstNight.seconds,
+      score: worstNight.score,
+    },
   }
 }
 

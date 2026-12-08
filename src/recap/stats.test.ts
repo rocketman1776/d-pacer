@@ -72,6 +72,7 @@ describe("buildRecap", () => {
     expect(running?.line).toContain("Philadelphia")
     expect(running?.title).toBe("19.9 miles")
     expect(running?.line).toContain("19.9")
+    expect(running?.line).toContain("didn't get a tan")
     expect(slides.some((slide) => slide.id === "share")).toBe(true)
   })
 
@@ -86,5 +87,10 @@ describe("buildRecap", () => {
     const slides = buildSlides(recap!)
     expect(slides.length).toBeGreaterThan(4)
     expect(new Set(slides.map((slide) => slide.line)).size).toBe(slides.length)
+    const text = slides.map((slide) => slide.line).join(" ")
+    expect(text).toContain("Your watch needs a nap.")
+    expect(text).toContain("Your Roomba outworked you.")
+    expect(text).toContain("Your Body Battery called in sick.")
+    expect(text).toContain("Chick-fil-A thanks you for your service.")
   })
 })

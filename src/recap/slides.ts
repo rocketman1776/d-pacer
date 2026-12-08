@@ -1,6 +1,6 @@
 import {
-  CAN_KCAL,
   PIZZA_KCAL,
+  SANDWICH_KCAL,
   SLICE_KCAL,
   foodCount,
   formatHour,
@@ -38,8 +38,8 @@ export function buildSlides(recap: Recap, options?: { sample?: boolean }): Slide
     recap.walking,
     "walking",
     "You walked",
-    "cans",
-    CAN_KCAL,
+    "sandwiches",
+    SANDWICH_KCAL,
   )
   pushSport(
     slides,
@@ -97,14 +97,20 @@ function introSlide(recap: Recap): Slide {
     line:
       recap.totalHours <= 0
         ? "The workouts were quiet. The rest of the year still counts."
-        : pick(`${recap.year}:intro:${hours}`, [
-            `${hours} hrs on the clock. That's ${days} days you simply did not sit down.`,
-            `${hours} hours. ${days} days. Your calendar gave up drawing empty boxes.`,
-            `${days} days of motion, packed into ${hours} hrs. The couch has a lawyer.`,
-            `${hours} hrs, which is ${days} days of not being available.`,
-            `Add it up: ${hours} hrs, ${days} days. Your watch is asking for a union.`,
-            `${hours} hours across ${days} days. Spare time is a former coworker.`,
-          ]),
+        : withRoasts(
+            pick(`${recap.year}:intro:${hours}`, [
+              `${hours} hrs on the clock. That's ${days} days you simply did not sit down.`,
+              `${hours} hours. ${days} days. Your calendar gave up drawing empty boxes.`,
+              `${days} days of motion, packed into ${hours} hrs. The couch has a lawyer.`,
+              `${hours} hrs, which is ${days} days of not being available.`,
+              `Add it up: ${hours} hrs, ${days} days. Your watch is asking for a union.`,
+              `${hours} hours across ${days} days. Spare time is a former coworker.`,
+            ]),
+            [
+              "Your watch needs a nap.",
+              recap.totalHours >= 100 ? `${hours} hours. Okay, show-off.` : "",
+            ],
+          ),
   }
 }
 
@@ -132,7 +138,14 @@ function pushSport(
       { label: "Hours", value: String(formatHours(sport.hours)) },
       { label: "Climbed", value: `${formatInt(sport.elevationFeet)} ft` },
     ],
-    line: distanceLine(theme, recap.year, miles, route),
+    line: withRoasts(distanceLine(theme, recap.year, miles, route), [
+      theme === "running" ? "And you still didn't get a tan." : "",
+      theme === "cycling"
+        ? route?.passedDestination || sport.miles >= 100
+          ? "Okay, show-off."
+          : "Your watch needs a nap."
+        : "",
+    ]),
   })
   const burned = foodCount(sport.calories, kcalEach)
   if (burned >= 1) {
@@ -143,7 +156,12 @@ function pushSport(
       title: `${formatInt(burned)} ${food}`,
       detail: `${formatInt(sport.calories)} kcal`,
       rows: [],
-      line: foodLine(theme, recap.year, burned, food),
+      line: withRoasts(foodLine(theme, recap.year, burned, food), [
+        theme === "walking"
+          ? `${formatInt(burned)} sandwiches burned. Chick-fil-A thanks you for your service.`
+          : "",
+        theme === "walking" ? "Still not closed on Sundays." : "",
+      ]),
     })
   }
 }
@@ -168,7 +186,7 @@ function stepsSlide(recap: Recap): Slide {
         ? { label: "Active kcal", value: formatInt(steps.calories) }
         : null,
     ].filter((row): row is { label: string; value: string } => row != null),
-    line:
+    line: withRoasts(
       miles && route
         ? stepDistanceLine(
             recap.year,
@@ -178,6 +196,14 @@ function stepsSlide(recap: Recap): Slide {
             steps.miles!,
           )
         : `${count} steps in ${recap.year}. The watch kept the tally.`,
+      steps.quietest && steps.quietest.steps <= 2000
+        ? [
+            `${formatInt(steps.quietest.steps)} steps. Your Roomba outworked you.`,
+            "Your watch thought it was off your wrist.",
+            "That's a trip to the fridge and back. Twice.",
+          ]
+        : [],
+    ),
   }
 }
 
@@ -194,7 +220,14 @@ function liftingSlide(recap: Recap): Slide {
         ? `${formatInt(strength.calories)} kcal`
         : "Time under the bar",
     rows: [],
-    line: `${hours} hours of strength in ${recap.year}. The bar kept the attendance.`,
+    line: withRoasts(
+      `${hours} hours of strength in ${recap.year}. The bar kept the attendance.`,
+      [
+        "Cardio is a rumor.",
+        "The elephants are not intimidated. Yet.",
+        "No elephants were harmed.",
+      ],
+    ),
   }
 }
 
@@ -220,7 +253,7 @@ function habitsSlide(recap: Recap): Slide {
       .filter(Boolean)
       .join(" · "),
     rows: [],
-    line:
+    line: withRoasts(
       start && habits.usualStartHour != null && habits.usualStartHour >= 19
         ? pick(`${recap.year}:habits:${start}`, [
             `Most of your workouts start after ${start}. The sun had already quit.`,
@@ -233,6 +266,18 @@ function habitsSlide(recap: Recap): Slide {
         : `${habits.streak} days in a row${
             when ? `, ${when}` : ""
           }. The chain held.`,
+      [
+        habits.streak >= 7
+          ? `${habits.streak} days in a row. Your couch filed a missing person report.`
+          : "",
+        habits.usualStartHour != null && habits.usualStartHour >= 20
+          ? "Most of your workouts start after 8 PM. Vampire mode activated."
+          : "",
+        habits.busiestMonth === "January"
+          ? "Peaked in January like every New Year's resolution ever."
+          : "",
+      ],
+    ),
   }
 }
 
@@ -255,14 +300,17 @@ function sleepSlide(recap: Recap): Slide {
       .filter(Boolean)
       .join(" · "),
     rows: [],
-    line: pick(`${recap.year}:sleep:${days}`, [
-      `${days} days with your eyes shut. The pillow outranked every hobby.`,
-      `You spent ${days} days asleep. The alarm is still in mediation.`,
-      `${days} days gone to sleep. Morning had to start without an introduction.`,
-      `Eyes closed for ${days} days. The blanket has more commitment than your inbox.`,
-      `${days} days under the covers. Daylight is requesting a meeting.`,
-      `You slept ${days} days of ${recap.year}. Wakefulness was the side project.`,
-    ]),
+    line: withRoasts(
+      pick(`${recap.year}:sleep:${days}`, [
+        `${days} days with your eyes shut. The pillow outranked every hobby.`,
+        `You spent ${days} days asleep. The alarm is still in mediation.`,
+        `${days} days gone to sleep. Morning had to start without an introduction.`,
+        `Eyes closed for ${days} days. The blanket has more commitment than your inbox.`,
+        `${days} days under the covers. Daylight is requesting a meeting.`,
+        `You slept ${days} days of ${recap.year}. Wakefulness was the side project.`,
+      ]),
+      sleepRoasts(sleep.worst),
+    ),
   }
 }
 
@@ -294,16 +342,23 @@ function heartSlide(recap: Recap): Slide {
       ? "Estimated beats this year"
       : "From the workouts in the export",
     rows,
-    line: beats
-      ? pick(`${recap.year}:heart:${beats}`, [
-          `Your heart showed up all year. ${beats} beats, none of them phoned in.`,
-          `${beats} beats. Your heart kept every appointment.`,
-          `Every day, on the job: ${beats} beats and a perfect attendance record.`,
-          `${beats} times, your heart did the work without being asked.`,
-          `Count it: ${beats} beats. That is a year of not quitting.`,
-          `Your heart put in ${beats} beats, and it never asked for a round of applause.`,
-        ])
-      : `Your heart's high mark was ${Math.round(heart.maxHr ?? heart.restingHr ?? 0)} bpm.`,
+    line: withRoasts(
+      beats
+        ? pick(`${recap.year}:heart:${beats}`, [
+            `Your heart showed up all year. ${beats} beats, none of them phoned in.`,
+            `${beats} beats. Your heart kept every appointment.`,
+            `Every day, on the job: ${beats} beats and a perfect attendance record.`,
+            `${beats} times, your heart did the work without being asked.`,
+            `Count it: ${beats} beats. That is a year of not quitting.`,
+            `Your heart put in ${beats} beats, and it never asked for a round of applause.`,
+          ])
+        : `Your heart's high mark was ${Math.round(heart.maxHr ?? heart.restingHr ?? 0)} bpm.`,
+      heart.vo2Start != null &&
+        heart.vo2End != null &&
+        Math.abs(heart.vo2End - heart.vo2Start) >= 0.5
+        ? ["We checked twice. It's real."]
+        : [],
+    ),
   }
 }
 
@@ -515,8 +570,8 @@ function personaLine(recap: Recap): string {
         : `Sleep was the event you actually trained for.`
     case "grinder":
       return streak > 1
-        ? `${streak} days straight. A rest day would not recognize you.`
-        : `${hours} hours. A rest day would not recognize you.`
+        ? `${streak} days straight. Rest days are a myth to you.`
+        : `${hours} hours. Rest days are a myth to you.`
     default:
       return `${hours} hours in ${recap.year}. You showed up.`
   }
@@ -577,6 +632,38 @@ function formatBeats(beats: number): string {
     } million`
   }
   return formatInt(beats)
+}
+
+function withRoasts(line: string, roasts: string[]): string {
+  const extra = roasts.filter((roast) => roast && !line.includes(roast))
+  return extra.length ? `${line} ${extra.join(" ")}` : line
+}
+
+function sleepRoasts(
+  worst: NonNullable<Recap["sleep"]>["worst"],
+): string[] {
+  if (!worst || worst.seconds >= 4 * 3600) {
+    return worst && worst.score != null && worst.score < 50
+      ? ["Your sleep score looked like a test you didn't study for."]
+      : []
+  }
+  const slept = formatDuration(worst.seconds)
+  const hours = Math.max(1, Math.round(worst.seconds / 3600))
+  return [
+    `${slept} of sleep. Your Body Battery called in sick.`,
+    `${hours} hours? Were you guarding the house?`,
+    worst.score != null && worst.score < 50
+      ? "Your sleep score looked like a test you didn't study for."
+      : "",
+  ]
+}
+
+function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.round((total % 3600) / 60)
+  if (hours <= 0) return `${minutes}m`
+  return minutes ? `${hours}h ${minutes}m` : `${hours}h`
 }
 
 function pick(seed: string, options: string[]): string {

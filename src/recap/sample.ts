@@ -51,6 +51,15 @@ export function sampleExport(): ExportData {
       vo2: day < 20 ? 46 : 47,
     })
   }
+  dailies.push({
+    date: "2023-02-03",
+    steps: 412,
+    distanceMeters: 300,
+    activeSeconds: 180,
+    calories: 20,
+    restingHr: 54,
+    vo2: 46,
+  })
 
   const sleeps: SleepNight[] = []
   for (let day = 1; day <= 24; day++) {
@@ -62,6 +71,13 @@ export function sampleExport(): ExportData {
       wakeMinutes: 6 * 60 + 20,
     })
   }
+  sleeps.push({
+    date: "2023-03-14",
+    seconds: 3 * 3600 + 12 * 60,
+    score: 31,
+    bedMinutes: 2 * 60,
+    wakeMinutes: 5 * 60 + 12,
+  })
 
   return { activities, dailies, sleeps }
 }

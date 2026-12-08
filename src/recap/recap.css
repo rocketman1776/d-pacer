@@ -1214,7 +1214,14 @@ input {
 
 .rs-rank { width: 28px; color: rgba(255, 255, 255, 0.6); }
 
-.rs-sharemark { width: 16px; height: 16px; margin-right: 12px; }
+.rs-shareicon {
+  display: flex;
+  justify-content: center;
+  width: 26px;
+  margin-right: 10px;
+}
+
+.rs-shareicon .rs-glyph { width: 24px; height: 22px; }
 
 .rs-toplist em { flex: 1; font-style: normal; }
 
@@ -1254,12 +1261,13 @@ input {
 .rs-cal.is-compact {
   grid-template-columns: repeat(6, 64px);
   column-gap: 12px;
-  row-gap: 2px;
+  row-gap: 10px;
   margin-top: 18px;
 }
 
 .rs-cal.is-compact .rs-monthdays {
   grid-template-columns: repeat(7, 7.4px);
+  grid-template-rows: repeat(6, 7.4px);
   gap: 1.4px;
 }
 
@@ -1271,6 +1279,26 @@ input {
 }
 
 .rs-cal.is-compact .rs-monthdays i.is-pad { background: transparent; }
+
+.rs-cal.is-compact .rs-month > span {
+  margin: 0 0 4px;
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.rs-legend.is-compact {
+  gap: 14px;
+  margin-top: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.7);
+  text-transform: none;
+}
+
+.rs-legend.is-compact span { gap: 6px; }
+.rs-legend.is-compact i { width: 8px; height: 8px; border-radius: 1.5px; }
 
 .rs-sharebtn {
   position: relative;

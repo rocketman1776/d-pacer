@@ -581,25 +581,16 @@ function personaSlide(recap: Recap): Slide {
 function shareSlide(recap: Recap, sample: boolean): Slide {
   const rows = [
     recap.running
-      ? { label: "Running", value: `${formatMiles(recap.running.miles)} mi` }
+      ? { label: "Miles ran", value: `${formatMiles(recap.running.miles)} mi` }
       : null,
     recap.steps
-      ? {
-          label: "Steps",
-          value:
-            recap.steps.miles != null && recap.steps.miles >= 0.5
-              ? `${formatMiles(recap.steps.miles)} mi`
-              : formatInt(recap.steps.count),
-        }
+      ? { label: "Total steps", value: formatInt(recap.steps.count) }
       : null,
     recap.habits.streak > 0
-      ? { label: "Streak", value: `${recap.habits.streak} days` }
+      ? { label: "Day streak", value: `${recap.habits.streak} days` }
       : null,
-    recap.sleep?.avgScore != null
-      ? {
-          label: "Sleep score",
-          value: String(Math.round(recap.sleep.avgScore)),
-        }
+    recap.sleep
+      ? { label: "Hours slept", value: `${formatInt(Math.floor(recap.sleep.hours))} hrs` }
       : null,
   ].filter((row): row is { label: string; value: string } => row != null)
   const card = personaCard(recap)
@@ -628,11 +619,11 @@ function shareSlide(recap: Recap, sample: boolean): Slide {
         value: row.value,
         label: row.label,
         color:
-          row.label === "Running"
+          row.label === "Miles ran"
             ? "#FF5A1F"
-            : row.label === "Steps"
+            : row.label === "Total steps"
               ? "#38E8C6"
-              : row.label === "Streak"
+              : row.label === "Day streak"
                 ? "#FFC300"
                 : "#B69CFF",
       })),

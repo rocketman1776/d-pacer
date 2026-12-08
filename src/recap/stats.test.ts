@@ -149,9 +149,9 @@ describe("buildRecap", () => {
     const share = slides.find((slide) => slide.id === "share")?.view
     expect(share?.kind === "share" && share.tiles.map((tile) => tile.value)).toEqual([
       "1,284 mi",
-      "2,460 mi",
+      "3,599,694",
       "47 days",
-      "61",
+      "2,056 hrs",
     ])
   })
 

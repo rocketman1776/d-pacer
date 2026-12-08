@@ -24,17 +24,6 @@ const PILL_STYLES = [
 ]
 const PILL_WIDTHS = [484, 460, 412, 368, 348]
 
-/** Share-card list markers: a different shape per sport. */
-const SHARE_MARK: Record<string, { color: string; shape: "ring" | "dot" | "square" | "triangle" | "diamond" }> = {
-  cycling: { color: "#1e9bff", shape: "ring" },
-  running: { color: "#ff5a1f", shape: "dot" },
-  treadmill_running: { color: "#ff5a1f", shape: "dot" },
-  strength: { color: "#c6ff00", shape: "square" },
-  walking: { color: "#22c55e", shape: "triangle" },
-  hiking: { color: "#22c55e", shape: "triangle" },
-  yoga: { color: "#b57bff", shape: "diamond" },
-}
-
 export default function SlideView({
   slide,
   onShare,
@@ -287,7 +276,9 @@ export default function SlideView({
             {view.sports.map((sport, index) => (
               <li key={sport.id}>
                 <span className="rs-rank">{index + 1}</span>
-                <ShareMark id={sport.id} />
+                <span className="rs-shareicon" style={{ color: DAY_COLOR[sport.id] ?? DAY_COLOR.other }}>
+                  <SportIcon id={sport.id} />
+                </span>
                 <em>{sport.name}</em>
                 <strong>{sport.hours}h</strong>
               </li>
@@ -302,6 +293,14 @@ export default function SlideView({
             ))}
           </div>
           <YearGrid marks={view.calendar} compact />
+          <div className="rs-legend is-compact">
+            {view.sports.map((sport) => (
+              <span key={sport.id}>
+                <i style={{ background: DAY_COLOR[sport.id] ?? DAY_COLOR.other }} />
+                {sport.name}
+              </span>
+            ))}
+          </div>
           <button type="button" className="rs-sharebtn" onClick={onShare}>
             Share to story
           </button>
@@ -379,7 +378,7 @@ function YearGrid({ marks, compact = false }: { marks: DayMark[]; compact?: bool
         const cells = weekCells(year, month, days)
         return (
           <div key={label} className="rs-month">
-            {!compact && <span>{label}</span>}
+            <span>{label}</span>
             <div className="rs-monthdays">
               {cells.map((day, index) => {
                 if (day == null) return <i key={`${label}-${index}`} className="is-pad" />
@@ -498,19 +497,6 @@ function Ring({ text, stat, label }: { text: string; stat: string; label: string
         <span>{label}</span>
       </div>
     </div>
-  )
-}
-
-function ShareMark({ id }: { id: string }) {
-  const mark = SHARE_MARK[id] ?? { color: DAY_COLOR.other, shape: "dot" as const }
-  return (
-    <svg className="rs-sharemark" viewBox="0 0 16 16" aria-hidden="true">
-      {mark.shape === "ring" && <circle cx="8" cy="8" r="5" fill="none" stroke={mark.color} strokeWidth="2.4" />}
-      {mark.shape === "dot" && <circle cx="8" cy="8" r="6" fill={mark.color} />}
-      {mark.shape === "square" && <rect x="2.5" y="2.5" width="11" height="11" fill={mark.color} />}
-      {mark.shape === "triangle" && <path d="M8 2 14.5 14h-13z" fill={mark.color} />}
-      {mark.shape === "diamond" && <path d="M8 1.5 14.5 8 8 14.5 1.5 8z" fill={mark.color} />}
-    </svg>
   )
 }
 
@@ -658,26 +644,26 @@ function Runner() {
 
 function Dumbbell() {
   return (
-    <svg className="rs-glyph" viewBox="0 0 28 14" aria-hidden="true">
-      <rect x="1" y="2" width="3" height="10" rx="0.6" fill="currentColor" />
-      <rect x="24" y="2" width="3" height="10" rx="0.6" fill="currentColor" />
-      <rect x="4" y="5.8" width="20" height="2.4" fill="currentColor" />
+    <svg className="rs-glyph" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="1.2" y="8" width="2.6" height="8" rx="1" fill="currentColor" />
+      <rect x="4.2" y="5.5" width="3.4" height="13" rx="1.2" fill="currentColor" />
+      <rect x="7.6" y="10.7" width="8.8" height="2.6" rx="0.6" fill="currentColor" />
+      <rect x="16.4" y="5.5" width="3.4" height="13" rx="1.2" fill="currentColor" />
+      <rect x="20.2" y="8" width="2.6" height="8" rx="1" fill="currentColor" />
     </svg>
   )
 }
 
+/** A yoga mat: a tilted roll with a spiral end and the mat lying out flat beside it, in outline. */
 function Yoga() {
   return (
     <svg className="rs-glyph" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="3.4" r="2.1" fill="currentColor" />
-      <path
-        d="M12 6.8v6.6M12 8.6 5.6 6.2M12 8.6l6.4-2.4M12 13.4 7.6 21M12 13.4 16.4 21"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <g fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3.1 15.6L9.1 4.4A3.7 3.7 0 0 1 15.7 7.9L9.6 19.2" />
+        <circle cx="6.35" cy="17.4" r="3.7" />
+        <path d="M14.5 10H21L17.3 21.1H6.35" />
+        <path d="M7.4 17.6A1.1 1.1 0 1 1 6.3 16.4" />
+      </g>
     </svg>
   )
 }
@@ -685,10 +671,12 @@ function Yoga() {
 function Sole() {
   return (
     <svg className="rs-glyph" viewBox="0 0 24 24" aria-hidden="true">
-      <ellipse cx="12" cy="14.6" rx="5.4" ry="7.4" fill="currentColor" />
-      <circle cx="9" cy="4.6" r="1.6" fill="currentColor" />
-      <circle cx="12.4" cy="3.6" r="1.7" fill="currentColor" />
-      <circle cx="15.6" cy="5" r="1.4" fill="currentColor" />
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M2.4 15.6V9.8C2.4 8.4 3.3 7.4 4.7 7.4H7.3C7.9 9.3 9.3 10.3 11 10L12.8 7.9C15.3 9.6 18.3 10.9 20.9 12.1 22.1 12.7 22.6 13.9 22.6 15.6ZM12.9 10.8 14.2 9.6 15 10.2 13.7 11.4ZM15.4 11.9 16.7 10.7 17.5 11.3 16.2 12.5Z"
+      />
+      <rect x="1.8" y="16.6" width="21.4" height="3.2" rx="1.3" fill="currentColor" />
     </svg>
   )
 }

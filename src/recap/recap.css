@@ -1314,3 +1314,15 @@ input {
   font-weight: 700;
   cursor: pointer;
 }
+
+.recap-folder {
+  position: relative;
+  cursor: pointer;
+}
+
+.recap-folder input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}

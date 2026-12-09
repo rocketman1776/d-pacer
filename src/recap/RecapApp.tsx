@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { ingestJson } from "./parseExport"
-import { jsonFilesFromZip, strengthSetsFromZip } from "./readZip"
+import { exportFiles, jsonFilesFrom, strengthSetsFrom } from "./readZip"
 import { sampleRecap } from "./sample"
 import { buildSlides, type Slide } from "./slides"
 import SlideView from "./SlideView"
@@ -72,21 +72,25 @@ export default function RecapApp() {
     setPhase("play")
   }
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return
+  const onFiles = async (picked: File[]) => {
+    if (!picked.length) return
     setPhase("reading")
     setMessage("")
     try {
-      const jsonFiles = await jsonFilesFromZip(file)
+      const files = await exportFiles(picked)
       const data = emptyExport()
-      for (const entry of jsonFiles) ingestJson(entry.text, data)
-      data.strengthSets = await strengthSetsFromZip(
-        file,
-        data.activities.map((activity) => ({
-          id: activity.id,
-          strength: activity.sportId === "strength",
-        })),
-      )
+      for (const entry of await jsonFilesFrom(files)) ingestJson(entry.text, data)
+      // The activity summaries already carry Garmin's lifting volume; open .fit files only when they don't.
+      const strength = data.activities.filter((activity) => activity.sportId === "strength")
+      if (strength.some((activity) => !activity.liftedPounds)) {
+        data.strengthSets = await strengthSetsFrom(
+          files,
+          data.activities.map((activity) => ({
+            id: activity.id,
+            strength: activity.sportId === "strength",
+          })),
+        )
+      }
       const recap = buildRecap(data)
       if (!recap) {
         setMessage(
@@ -190,7 +194,7 @@ export default function RecapApp() {
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault()
-          void onFile(event.dataTransfer.files[0])
+          void droppedFiles(event.dataTransfer).then(onFiles)
         }}
       >
         <p className="recap-kicker">DPACER</p>
@@ -206,7 +210,19 @@ export default function RecapApp() {
             accept=".zip,application/zip"
             disabled={phase === "reading"}
             onChange={(event) => {
-              void onFile(event.target.files?.[0])
+              void onFiles([...(event.target.files ?? [])])
+              event.target.value = ""
+            }}
+          />
+        </label>
+        <label className="recap-text recap-folder">
+          Already unzipped? Choose the folder
+          <input
+            type="file"
+            disabled={phase === "reading"}
+            {...{ webkitdirectory: "", directory: "" }}
+            onChange={(event) => {
+              void onFiles([...(event.target.files ?? [])])
               event.target.value = ""
             }}
           />
@@ -233,4 +249,37 @@ export default function RecapApp() {
       </form>
     </main>
   )
+}
+
+/** A dropped zip arrives as one file; a dropped folder has to be walked. */
+async function droppedFiles(transfer: DataTransfer): Promise<File[]> {
+  const entries = [...transfer.items]
+    .map((item) => item.webkitGetAsEntry?.())
+    .filter((entry): entry is FileSystemEntry => !!entry)
+  if (!entries.some((entry) => entry.isDirectory)) return [...transfer.files]
+  const files: File[] = []
+  const visit = async (entry: FileSystemEntry, path: string): Promise<void> => {
+    if (entry.isFile) {
+      const file = await new Promise<File>((resolve, reject) =>
+        (entry as FileSystemFileEntry).file(resolve, reject),
+      )
+      files.push(withPath(file, `${path}${entry.name}`))
+      return
+    }
+    const reader = (entry as FileSystemDirectoryEntry).createReader()
+    while (true) {
+      const batch = await new Promise<FileSystemEntry[]>((resolve, reject) =>
+        reader.readEntries(resolve, reject),
+      )
+      if (!batch.length) break
+      for (const child of batch) await visit(child, `${path}${entry.name}/`)
+    }
+  }
+  for (const entry of entries) await visit(entry, "")
+  return files
+}
+
+function withPath(file: File, path: string): File {
+  Object.defineProperty(file, "webkitRelativePath", { value: path })
+  return file
 }

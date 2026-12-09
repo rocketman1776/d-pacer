@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { zipSync, strToU8 } from "fflate"
+import { Zip, ZipDeflate, zipSync, strToU8 } from "fflate"
 import { ingestJson } from "./parseExport"
-import { jsonFilesFromZip } from "./readZip"
+import { exportFiles, jsonFilesFrom, jsonFilesFromZip } from "./readZip"
+import { localSleeps } from "./stats"
 import { emptyExport } from "./types"
 
 const activities = JSON.stringify([
@@ -115,5 +116,145 @@ describe("jsonFilesFromZip", () => {
     const data = emptyExport()
     for (const entry of json) ingestJson(entry.text, data)
     expect(data.activities).toHaveLength(1)
+  })
+})
+
+describe("Garmin account export shapes", () => {
+  it("converts the export's ms, cm, and kJ, and reads startTimeLocal as the local wall clock", () => {
+    const data = emptyExport()
+    const localMillis = Date.UTC(2026, 11, 5, 18, 32, 40)
+    ingestJson(
+      JSON.stringify([
+        {
+          summarizedActivitiesExport: [
+            {
+              activityId: 25302290087,
+              activityType: "running",
+              startTimeGmt: localMillis + 5 * 3600_000,
+              startTimeLocal: localMillis,
+              duration: 2428819.09,
+              movingDuration: 2427484.97,
+              distance: 536933,
+              elevationGain: 600,
+              calories: 1638.3,
+              summarizedExerciseSets: [],
+            },
+            {
+              activityId: 7,
+              activityType: "strength_training",
+              startTimeLocal: localMillis,
+              duration: 3_600_000,
+              summarizedExerciseSets: [
+                { category: "BENCH_PRESS", reps: 32, sets: 4, maxWeight: 15875, volume: 508000 },
+              ],
+            },
+          ],
+        },
+      ]),
+      data,
+    )
+    const run = data.activities.find((activity) => activity.sportId === "running")!
+    expect(run.distanceMeters).toBeCloseTo(5369.33, 2)
+    expect(run.movingSeconds).toBeCloseTo(2427.48, 2)
+    expect(run.elevationMeters).toBe(6)
+    expect(run.calories).toBeCloseTo(391.6, 1)
+    expect(run.start.getHours()).toBe(18)
+    expect(run.start.getDate()).toBe(5)
+    const lift = data.activities.find((activity) => activity.sportId === "strength")!
+    expect(lift.liftedPounds).toBeCloseTo(508 * 2.2046226218, 4)
+  })
+
+  it("merges VO2 max and HRV days into the step day, whatever order the files come in", () => {
+    const data = emptyExport()
+    ingestJson(JSON.stringify([{ calendarDate: "2026-12-03", vo2MaxValue: 49, maxMet: 14 }]), data)
+    ingestJson(
+      JSON.stringify([
+        { calendarDate: "2026-12-03", metrics: [{ type: "HRV", value: 57 }, { type: "HR", value: 54 }] },
+      ]),
+      data,
+    )
+    ingestJson(
+      JSON.stringify([
+        {
+          calendarDate: "2026-12-03",
+          totalSteps: 9343,
+          totalDistanceMeters: 6764,
+          restingHeartRate: 51,
+          wellnessStartTimeGmt: "2026-12-03T05:00:00.0",
+          wellnessStartTimeLocal: "2026-12-03T00:00:00.0",
+        },
+      ]),
+      data,
+    )
+    expect(data.dailies).toHaveLength(1)
+    expect(data.dailies[0]).toMatchObject({
+      steps: 9343,
+      distanceMeters: 6764,
+      vo2: 49,
+      hrv: 57,
+      restingHr: 51,
+      utcOffsetMinutes: -300,
+    })
+  })
+
+  it("moves GMT-only sleep times onto the local clock with that day's offset", () => {
+    const data = emptyExport()
+    ingestJson(
+      JSON.stringify([
+        {
+          calendarDate: "2026-12-04",
+          sleepStartTimestampGMT: "2026-12-04T06:52:10.0",
+          sleepEndTimestampGMT: "2026-12-04T12:40:10.0",
+          deepSleepSeconds: 2520,
+          lightSleepSeconds: 13860,
+          remSleepSeconds: 3720,
+        },
+      ]),
+      data,
+    )
+    const [night] = localSleeps(data.sleeps, [
+      { date: "2026-12-03", steps: 1, distanceMeters: 0, activeSeconds: 0, calories: 0, restingHr: null, vo2: null, utcOffsetMinutes: -300 },
+    ])
+    expect(night.bedMinutes).toBe(1 * 60 + 52)
+    expect(night.wakeMinutes).toBe(7 * 60 + 40)
+  })
+})
+
+describe("exportFiles", () => {
+  it("reads entries with data descriptors and opens a zip stored inside the zip", async () => {
+    const inner = zipSync({ "rony_123.fit": strToU8("PK\u0003\u0004 not a header") }, { level: 0 })
+    const chunks: Uint8Array[] = []
+    const outer = new Zip((err, chunk) => {
+      if (err) throw err
+      chunks.push(chunk)
+    })
+    for (const [name, bytes] of [
+      ["DI_CONNECT/DI-Connect-Uploaded-Files/UploadedFiles_0-_Part1.zip", inner],
+      ["DI_CONNECT/DI-Connect-Fitness/summarizedActivities.json", strToU8(activities)],
+    ] as const) {
+      const entry = new ZipDeflate(name, { level: 6 })
+      outer.add(entry)
+      entry.push(bytes, true)
+    }
+    outer.end()
+    const file = new File(chunks as BlobPart[], "export.zip")
+    const files = await exportFiles([file])
+    expect(files.map((entry) => entry.name)).toEqual([
+      "DI_CONNECT/DI-Connect-Uploaded-Files/UploadedFiles_0-_Part1.zip/rony_123.fit",
+      "DI_CONNECT/DI-Connect-Fitness/summarizedActivities.json",
+    ])
+    const json = await jsonFilesFrom(files)
+    const data = emptyExport()
+    for (const entry of json) ingestJson(entry.text, data)
+    expect(data.activities).toHaveLength(1)
+  })
+
+  it("reads an unzipped export folder", async () => {
+    const file = new File([activities], "summarizedActivities.json")
+    Object.defineProperty(file, "webkitRelativePath", {
+      value: "garmin export/DI_CONNECT/DI-Connect-Fitness/summarizedActivities.json",
+    })
+    const json = await jsonFilesFrom(await exportFiles([file]))
+    expect(json).toHaveLength(1)
   })
 })

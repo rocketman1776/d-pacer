@@ -193,8 +193,9 @@ export function buildRecap(data: ExportData): Recap | null {
   const dailies = data.dailies.filter((daily) =>
     daily.date.startsWith(String(year)),
   )
-  const sleeps = data.sleeps.filter((night) =>
-    night.date.startsWith(String(year)),
+  const sleeps = localSleeps(
+    data.sleeps.filter((night) => night.date.startsWith(String(year))),
+    data.dailies,
   )
   if (
     !activities.length &&
@@ -327,6 +328,12 @@ function strengthStat(
   if (!sport) return null
   const strengthActivities = activities.filter((activity) => activity.sportId === "strength")
   const inYear = new Set(strengthActivities.map((activity) => activity.id))
+  // A .fit set with no activity id is skipped on a day whose session summary already counted it.
+  const summarizedDays = new Set(
+    strengthActivities
+      .filter((activity) => activity.liftedPounds)
+      .map((activity) => dayKey(activity.start)),
+  )
   const fromFit = new Map<string, number>()
   let loose = 0
   for (const set of sets) {
@@ -334,7 +341,7 @@ function strengthStat(
     if (set.activityId) {
       if (!inYear.has(set.activityId)) continue
       fromFit.set(set.activityId, (fromFit.get(set.activityId) ?? 0) + set.pounds)
-    } else if (!set.at || set.at.getFullYear() === year) loose += set.pounds
+    } else if (!set.at || !summarizedDays.has(dayKey(set.at))) loose += set.pounds
   }
   let pounds = loose
   for (const activity of strengthActivities) {
@@ -431,6 +438,37 @@ function calendarMarks(activities: Activity[]): DayMark[] {
         ? { date, sportId: ranked[0][0], second: ranked[1][0] }
         : { date, sportId: ranked[0][0] }
     })
+}
+
+/** Moves GMT bed and wake times onto the local clock, using the nearest day that knows its offset. */
+export function localSleeps(nights: SleepNight[], dailies: Daily[]): SleepNight[] {
+  if (!nights.some((night) => night.clock === "gmt")) return nights
+  const offsets = dailies
+    .filter((daily) => daily.utcOffsetMinutes != null)
+    .map((daily) => ({ date: daily.date, minutes: daily.utcOffsetMinutes as number }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const fallback = -new Date().getTimezoneOffset()
+  const offsetFor = (date: string): number => {
+    let found: number | null = null
+    for (const entry of offsets) {
+      if (entry.date > date) return found ?? entry.minutes
+      found = entry.minutes
+    }
+    return found ?? fallback
+  }
+  const shift = (minutes: number | null, offset: number) =>
+    minutes == null ? null : (((minutes + offset) % 1440) + 1440) % 1440
+  return nights.map((night) => {
+    if (night.clock !== "gmt") return night
+    const offset = offsetFor(night.date)
+    return {
+      date: night.date,
+      seconds: night.seconds,
+      score: night.score,
+      bedMinutes: shift(night.bedMinutes, offset),
+      wakeMinutes: shift(night.wakeMinutes, offset),
+    }
+  })
 }
 
 function sleepStat(nights: SleepNight[]): Recap["sleep"] {

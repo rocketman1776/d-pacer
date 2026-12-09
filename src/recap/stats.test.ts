@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { buildSlides } from "./slides"
-import { buildRecap, routeFor } from "./stats"
+import { buildRecap } from "./stats"
 import { sampleExport, sampleRecap } from "./sample"
 import type { Activity, ExportData } from "./types"
 
@@ -18,17 +18,6 @@ function run(day: number, meters = 8000): Activity {
     avgHr: 145,
   }
 }
-
-describe("routeFor", () => {
-  it("picks the next city past the miles and the city already passed", () => {
-    const route = routeFor(400)
-    expect(route).toMatchObject({
-      city: "Raleigh",
-      waypoint: "Richmond",
-      passedDestination: false,
-    })
-  })
-})
 
 describe("buildRecap", () => {
   it("sums a year, ignores another year, and builds a streak", () => {
@@ -70,7 +59,7 @@ describe("buildRecap", () => {
     expect(recap?.heart?.rateFromDailies).toBe(true)
     const slides = buildSlides(recap!)
     const running = slides.find((slide) => slide.id === "running-distance")
-    expect(running?.line).toContain("Philadelphia")
+    expect(running?.line).toContain("Newark, NJ")
     expect(running?.title).toBe("19.9 miles")
     expect(running?.line).toContain("19.9")
     expect(slides.some((slide) => slide.id === "share")).toBe(true)
@@ -108,7 +97,7 @@ describe("buildRecap", () => {
     expect(steps?.view).toMatchObject({
       kind: "steps",
       miles: "2,460",
-      city: "Medellín",
+      city: "Fort Stockton, TX",
       foodCount: "121",
       buildings: "32",
     })
@@ -131,14 +120,14 @@ describe("buildRecap", () => {
       return view && (view.kind === "sport" || view.kind === "steps") ? view.foodLine : null
     }
     expect(line("intro")).toBe("Total: 457 hrs (19.0 days). Okay, show-off.")
-    expect(line("running-distance")).toBe("1,284 miles toward Austin. Past Jacksonville. Still no tan.")
+    expect(line("running-distance")).toBe("1,284 miles toward Pensacola. Past Tallahassee. Still no tan.")
     expect(food("running-distance")).toBe("45 pizzas burned. You ate 50. We did the math.")
-    expect(line("walking-distance")).toBe("312 miles toward Richmond. Your shoes filed a complaint.")
+    expect(line("walking-distance")).toBe("312 miles, past Fredericksburg, VA. Your shoes filed a complaint.")
     expect(food("walking-distance")).toBe("200 cans burned. You drank 300. We did the math.")
-    expect(line("cycling-distance")).toBe("2,846 miles toward Buenos Aires. Past Medellín. Still no tan.")
+    expect(line("cycling-distance")).toBe("2,846 miles, past Las Cruces. Still no tan.")
     expect(food("cycling-distance")).toBe("413 slices burned. You ate 500. We did the math.")
     expect(line("lifting")).toBe("The elephants are not intimidated. Yet.")
-    expect(line("steps")).toBe("2,380 miles to Medellín. You did 2,460. Still no tan.")
+    expect(line("steps")).toBe("2,442 miles to Fort Stockton, TX. You did 2,460. Still no tan.")
     expect(food("steps")).toBe("121 pizzas burned. You ate 150. We did the math.")
     expect(line("habits")).toBe("Most of your workouts start after 8 PM. Vampire mode activated.")
     expect(line("sleep")).toBe("86 days with your eyes shut. The year went on without you.")

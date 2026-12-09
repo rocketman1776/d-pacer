@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react"
+import MapIntro from "./MapIntro"
 import { ingestJson } from "./parseExport"
 import { exportFiles, jsonFilesFrom, strengthSetsFrom } from "./readZip"
 import { sampleRecap } from "./sample"
 import { buildSlides, type Slide } from "./slides"
 import SlideView from "./SlideView"
+import type { RouteMapData } from "./routeMap"
 import { buildRecap } from "./stats"
 import { emptyExport } from "./types"
 
@@ -47,25 +49,73 @@ export default function RecapApp() {
   const [index, setIndex] = useState(0)
   const [shareNote, setShareNote] = useState("")
 
+  const [mapData, setMapData] = useState<RouteMapData | null>(null)
+  /**
+   * A distance slide is two steps, its map and then its numbers. True while on the map step;
+   * mapRun remounts the map so it plays again each time someone steps onto it.
+   */
+  const [atMap, setAtMap] = useState(true)
+  const [mapRun, setMapRun] = useState(0)
+
   const slide = slides[index]
   const scale = usePhoneScale()
+  const hasMap = (item: Slide | undefined) =>
+    item?.mapMiles != null && mapData != null && !prefersReducedMotion()
+  const showMap = phase === "play" && hasMap(slide) && atMap
+
+  const showMapStep = () => {
+    setAtMap(true)
+    setMapRun((run) => run + 1)
+  }
+  const goNext = () => {
+    if (showMap) {
+      setAtMap(false)
+      return
+    }
+    if (index >= slides.length - 1) return
+    setIndex(index + 1)
+    showMapStep()
+  }
+  /** Back from a slide's numbers replays its map; back from a map lands on the previous slide's numbers. */
+  const goBack = () => {
+    if (hasMap(slide) && !atMap) {
+      showMapStep()
+      return
+    }
+    if (index === 0) return
+    setIndex(index - 1)
+    setAtMap(false)
+  }
+
+  // The map is a separate chunk, fetched while the person picks their export.
+  useEffect(() => {
+    let live = true
+    import("./routeMapData.json")
+      .then((module) => {
+        if (live) setMapData(module.default as RouteMapData)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (phase !== "play") return
       if (event.key === "ArrowRight" || event.key === " ") {
         event.preventDefault()
-        setIndex((current) => Math.min(slides.length - 1, current + 1))
+        goNext()
       }
-      if (event.key === "ArrowLeft")
-        setIndex((current) => Math.max(0, current - 1))
+      if (event.key === "ArrowLeft") goBack()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [phase, slides.length])
+  })
 
   const open = (next: Slide[], isSample: boolean) => {
     setSlides(next)
+    showMapStep()
     setIndex(0)
     setSample(isSample)
     setShareNote("")
@@ -129,9 +179,8 @@ export default function RecapApp() {
   }
 
   if (phase === "play" && slide) {
-    const back = () => setIndex((current) => Math.max(0, current - 1))
-    const next = () =>
-      setIndex((current) => Math.min(slides.length - 1, current + 1))
+    const back = goBack
+    const next = goNext
     return (
       <main className="recap-root is-play">
         <div
@@ -150,7 +199,16 @@ export default function RecapApp() {
                 />
               ))}
             </div>
-            <SlideView slide={slide} onShare={() => void share()} />
+            {showMap && mapData && slide.mapMiles != null ? (
+              <MapIntro
+                key={`${slide.id}-${mapRun}`}
+                data={mapData}
+                miles={slide.mapMiles}
+                kicker={slide.kicker}
+              />
+            ) : (
+              <SlideView slide={slide} onShare={() => void share()} />
+            )}
             <button
               type="button"
               className="rs-tap rs-tap-back"
@@ -282,4 +340,12 @@ async function droppedFiles(transfer: DataTransfer): Promise<File[]> {
 function withPath(file: File, path: string): File {
   Object.defineProperty(file, "webkitRelativePath", { value: path })
   return file
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
 }

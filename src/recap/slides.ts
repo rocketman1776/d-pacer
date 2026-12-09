@@ -1,6 +1,6 @@
+import { routeFor, type RouteStop } from "./routeMap"
 import {
   CAN_KCAL,
-  CITIES,
   ELEPHANT_LB,
   ESB_FEET,
   ESB_FLOORS,
@@ -9,10 +9,8 @@ import {
   STEPS_PIE_KCAL,
   foodCount,
   formatHour,
-  routeFor,
   type DayMark,
   type Recap,
-  type RouteStop,
   type SportStat,
 } from "./stats"
 
@@ -120,6 +118,8 @@ export type Slide = {
   rows: { label: string; value: string }[]
   line: string
   view: SlideView
+  /** Distance slides play the road-trip map for these miles before showing their numbers. */
+  mapMiles?: number
 }
 
 export function buildSlides(recap: Recap, options?: { sample?: boolean }): Slide[] {
@@ -231,6 +231,7 @@ function pushSport(
   slides.push({
     id: `${theme}-distance`,
     theme,
+    mapMiles: sport.miles >= 0.5 ? sport.miles : undefined,
     kicker,
     title: `${miles} miles`,
     detail: route ? routeDetail(route) : `${formatHours(sport.hours)} hours moving`,
@@ -239,7 +240,7 @@ function pushSport(
       { label: "Climbed", value: `${formatInt(sport.elevationFeet)} ft` },
     ],
     line: designed
-      ? designedDistanceLine(theme, miles, route, sport.miles)
+      ? designedDistanceLine(theme, miles, route)
       : distanceLine(theme, recap.year, miles, route),
     view: {
       kind: "sport",
@@ -268,7 +269,7 @@ function stepsSlide(recap: Recap, designed: boolean): Slide {
   const steps = recap.steps!
   const miles =
     steps.miles != null && steps.miles >= 0.5 ? formatMiles(steps.miles) : null
-  const route = miles ? stepsDestination(steps.miles!) : null
+  const route = miles ? routeFor(steps.miles!) : null
   const count = formatInt(steps.count)
   const burned = foodCount(steps.calories, STEPS_PIE_KCAL)
   const feet = steps.elevationFeet
@@ -281,12 +282,15 @@ function stepsSlide(recap: Recap, designed: boolean): Slide {
   const line =
     miles && route
       ? designed
-        ? `${formatInt(route.cityMiles)} miles to ${route.city}. You did ${miles}. Still no tan.`
+        ? route.passedDestination
+          ? `${formatInt(route.cityMiles)} miles to ${route.city}. You did ${miles}. Still no tan.`
+          : `${miles} miles toward ${route.city}. Still no tan.`
         : stepDistanceLine(recap.year, miles, formatInt(route.cityMiles), route, steps.miles!)
       : `${count} steps in ${recap.year}. The watch kept the tally.`
   return {
     id: "steps",
     theme: "steps",
+    mapMiles: miles ? steps.miles! : undefined,
     kicker: "All-day steps",
     title: miles ? `${miles} miles` : count,
     detail: miles ? `${count} steps` : "Steps logged on the watch",
@@ -684,22 +688,6 @@ function distanceLine(
     : `${miles} miles toward ${city}. The bike is still pointed that way.`
 }
 
-function stepsDestination(miles: number): RouteStop | null {
-  let reached: (typeof CITIES)[number] | null = null
-  for (const city of CITIES) {
-    if (city.miles <= miles) reached = city
-    else break
-  }
-  if (!reached) return routeFor(miles)
-  const index = CITIES.indexOf(reached)
-  return {
-    city: reached.name,
-    cityMiles: reached.miles,
-    waypoint: index > 0 ? CITIES[index - 1].name : null,
-    passedDestination: true,
-  }
-}
-
 function stepDistanceLine(
   year: number,
   miles: string,
@@ -993,25 +981,22 @@ function pick(seed: string, options: string[]): string {
   return options[(hash >>> 0) % options.length]
 }
 
-const BEACH_CITIES = new Set(["Miami", "Los Angeles"])
-
-/** The designed distance line. "Still no tan" names the last city passed that isn't a beach. */
 function designedDistanceLine(
   theme: string,
   miles: string,
   route: RouteStop | null,
-  actualMiles: number,
 ): string {
   if (!route) return `${miles} miles this year.`
+  if (route.passedDestination) {
+    return theme === "walking"
+      ? `${miles} miles, past ${route.city}. Your shoes filed a complaint.`
+      : `${miles} miles, past ${route.city}. Still no tan.`
+  }
   if (theme === "walking") {
     return `${miles} miles toward ${route.city}. Your shoes filed a complaint.`
   }
-  const passed = CITIES.filter(
-    (city) => city.miles <= actualMiles && !BEACH_CITIES.has(city.name),
-  )
-  const last = passed[passed.length - 1]
-  return last
-    ? `${miles} miles toward ${route.city}. Past ${last.name}. Still no tan.`
+  return route.waypoint
+    ? `${miles} miles toward ${route.city}. Past ${route.waypoint}. Still no tan.`
     : `${miles} miles toward ${route.city}. Still no tan.`
 }
 

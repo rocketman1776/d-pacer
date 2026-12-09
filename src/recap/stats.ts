@@ -11,29 +11,6 @@ export const ELEPHANT_LB = 13000
 export const ESB_FEET = 1454
 export const ESB_FLOORS = 102
 
-export const CITIES: { name: string; miles: number }[] = [
-  { name: "Philadelphia", miles: 97 },
-  { name: "Baltimore", miles: 192 },
-  { name: "Washington", miles: 226 },
-  { name: "Richmond", miles: 343 },
-  { name: "Raleigh", miles: 505 },
-  { name: "Charlotte", miles: 630 },
-  { name: "Atlanta", miles: 860 },
-  { name: "Jacksonville", miles: 940 },
-  { name: "Miami", miles: 1280 },
-  { name: "Austin", miles: 1740 },
-  { name: "Medellín", miles: 2380 },
-  { name: "Los Angeles", miles: 2790 },
-  { name: "Buenos Aires", miles: 5300 },
-]
-
-export type RouteStop = {
-  city: string
-  cityMiles: number
-  waypoint: string | null
-  passedDestination: boolean
-}
-
 export type SportStat = {
   id: string
   name: string
@@ -157,27 +134,6 @@ const WEEKDAYS = [
   "Friday",
   "Saturday",
 ]
-
-export function routeFor(miles: number): RouteStop | null {
-  if (miles <= 0) return null
-  const next = CITIES.find((city) => city.miles >= miles)
-  if (!next) {
-    const last = CITIES[CITIES.length - 1]
-    return {
-      city: last.name,
-      cityMiles: last.miles,
-      waypoint: CITIES[CITIES.length - 2]?.name ?? null,
-      passedDestination: true,
-    }
-  }
-  const index = CITIES.indexOf(next)
-  return {
-    city: next.name,
-    cityMiles: next.miles,
-    waypoint: index > 0 ? CITIES[index - 1].name : null,
-    passedDestination: false,
-  }
-}
 
 export function foodCount(calories: number, kcalEach: number): number {
   if (calories <= 0 || kcalEach <= 0) return 0

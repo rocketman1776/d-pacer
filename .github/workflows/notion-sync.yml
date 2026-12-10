@@ -1,0 +1,32 @@
+# Moves this push's commits on the Notion Tasks board: beta → "Beta", main → "Live".
+# Needs the NOTION_TOKEN repository secret; without it the job skips.
+name: Notion board
+
+on:
+  push:
+    branches: [main, beta]
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.NOTION_TOKEN != ''
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        if: env.NOTION_TOKEN != ''
+        with:
+          node-version: 22
+
+      - name: Move cards
+        if: env.NOTION_TOKEN != ''
+        run: |
+          status=$([ "$GITHUB_REF_NAME" = main ] && echo Live || echo Beta)
+          node scripts/notion-sync.mjs move "$status" "${{ github.event.before }}" "${{ github.sha }}"

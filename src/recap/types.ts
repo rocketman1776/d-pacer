@@ -23,10 +23,14 @@ export type Daily = {
   activeSeconds: number
   calories: number
   restingHr: number | null
+  /** All-day average heart rate, when the export has one. */
+  avgHr?: number | null
   vo2: number | null
   floors?: number | null
   floorsMeters?: number | null
   hrv?: number | null
+  /** Minutes local time is ahead of GMT on this day (negative west of Greenwich). */
+  utcOffsetMinutes?: number | null
 }
 
 export type SleepNight = {
@@ -35,6 +39,8 @@ export type SleepNight = {
   score: number | null
   bedMinutes: number | null
   wakeMinutes: number | null
+  /** "gmt" when bed and wake minutes are GMT clock times that still need the day's offset. */
+  clock?: "gmt"
 }
 
 export type ExportData = {

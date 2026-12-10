@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { buildSlides } from "./slides"
-import { buildRecap, routeFor } from "./stats"
-import { sampleExport } from "./sample"
+import { buildRecap } from "./stats"
+import { sampleExport, sampleRecap } from "./sample"
 import type { Activity, ExportData } from "./types"
 
 function run(day: number, meters = 8000): Activity {
@@ -18,17 +18,6 @@ function run(day: number, meters = 8000): Activity {
     avgHr: 145,
   }
 }
-
-describe("routeFor", () => {
-  it("picks the next city past the miles and the city already passed", () => {
-    const route = routeFor(400)
-    expect(route).toMatchObject({
-      city: "Raleigh",
-      waypoint: "Richmond",
-      passedDestination: false,
-    })
-  })
-})
 
 describe("buildRecap", () => {
   it("sums a year, ignores another year, and builds a streak", () => {
@@ -67,10 +56,10 @@ describe("buildRecap", () => {
     expect(recap?.habits.streak).toBe(3)
     expect(recap?.steps?.count).toBe(10000)
     expect(recap?.heart?.estimatedBeats).toBe(Math.round(50 * 60 * 24 * 366))
-    expect(recap?.heart?.rateIsResting).toBe(true)
+    expect(recap?.heart?.rateFromDailies).toBe(true)
     const slides = buildSlides(recap!)
     const running = slides.find((slide) => slide.id === "running-distance")
-    expect(running?.line).toContain("Philadelphia")
+    expect(running?.line).toContain("Newark, NJ")
     expect(running?.title).toBe("19.9 miles")
     expect(running?.line).toContain("19.9")
     expect(slides.some((slide) => slide.id === "share")).toBe(true)
@@ -100,31 +89,59 @@ describe("buildRecap", () => {
       streak: "47",
       range: "Aug 3 – Sep 18, no days off",
     })
-    expect(habits?.line).toBe("Most of your workouts start after 8 PM. Vampire mode activated.")
     const heart = slides.find((slide) => slide.id === "heart")
-    const resting = heart?.view.kind === "heart" ? heart.view.rows.find((row) => row.label === "Resting HR") : null
-    expect(resting?.value).toBe("54 → 52 bpm")
+    const rows = heart?.view.kind === "heart" ? heart.view.rows : []
+    expect(rows.find((row) => row.label === "Resting HR")?.value).toBe("54 → 52 bpm")
+    expect(rows.find((row) => row.label === "Max heart rate")?.value).toBe("176 → 194 bpm")
     const steps = slides.find((slide) => slide.id === "steps")
-    expect(steps?.line).toBe("2,380 miles to Medellín. You did 2,460. Still no tan.")
     expect(steps?.view).toMatchObject({
       kind: "steps",
       miles: "2,460",
-      city: "Medellín",
+      city: "Fort Stockton, TX",
       foodCount: "121",
       buildings: "32",
     })
-    expect(steps?.view.kind === "steps" && steps.view.foodLine).toBe(
-      "121 pizzas burned. You ate 150. We did the math.",
-    )
-    expect(slides.length).toBeGreaterThan(4)
+    // A real export gets the rotating roasts, so no closer repeats across slides.
     expect(new Set(slides.map((slide) => slide.line)).size).toBe(slides.length)
     for (const slide of slides) {
-      if (slide.id !== "steps") expect(slide.line).not.toMatch(/still no tan|we did the math/i)
+      expect(slide.line).not.toMatch(/still no tan|we did the math/i)
       if (slide.view.kind === "persona") expect(slide.view.ring).not.toBe(slide.line)
       if (slide.view.kind === "sport") {
         expect(slide.view.foodLine ?? "").not.toMatch(/still no tan|we did the math/i)
       }
     }
+  })
+
+  it("gives the sample deck the designed copy, word for word", () => {
+    const slides = buildSlides(sampleRecap()!, { sample: true })
+    const line = (id: string) => slides.find((slide) => slide.id === id)?.line
+    const food = (id: string) => {
+      const view = slides.find((slide) => slide.id === id)?.view
+      return view && (view.kind === "sport" || view.kind === "steps") ? view.foodLine : null
+    }
+    expect(line("intro")).toBe("Total: 457 hrs (19.0 days). Okay, show-off.")
+    expect(line("running-distance")).toBe("1,284 miles toward Pensacola. Past Tallahassee. Still no tan.")
+    expect(food("running-distance")).toBe("45 pizzas burned. You ate 50. We did the math.")
+    expect(line("walking-distance")).toBe("312 miles, past Fredericksburg, VA. Your shoes filed a complaint.")
+    expect(food("walking-distance")).toBe("200 cans burned. You drank 300. We did the math.")
+    expect(line("cycling-distance")).toBe("2,846 miles, past Las Cruces. Still no tan.")
+    expect(food("cycling-distance")).toBe("413 slices burned. You ate 500. We did the math.")
+    expect(line("lifting")).toBe("The elephants are not intimidated. Yet.")
+    expect(line("steps")).toBe("2,442 miles to Fort Stockton, TX. You did 2,460. Still no tan.")
+    expect(food("steps")).toBe("121 pizzas burned. You ate 150. We did the math.")
+    expect(line("habits")).toBe("Most of your workouts start after 8 PM. Vampire mode activated.")
+    expect(line("sleep")).toBe("86 days with your eyes shut. The year went on without you.")
+    expect(line("heart")).toBe("Your heart showed up every single day. 36.8 million times.")
+    expect(line("persona")).toBe("Rest days are a myth to you.")
+    const sleep = slides.find((slide) => slide.id === "sleep")?.view
+    expect(sleep?.kind === "sleep" && sleep.hours).toBe("2,056")
+    const share = slides.find((slide) => slide.id === "share")?.view
+    expect(share?.kind === "share" && share.tiles.map((tile) => tile.value)).toEqual([
+      "1,284 mi",
+      "3,599,694",
+      "47 days",
+      "2,056 hrs",
+    ])
   })
 
   it("skips a lifting total when no set has a weight", () => {

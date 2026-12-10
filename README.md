@@ -37,6 +37,16 @@ pnpm preview      # serve the production build
 
 Push the `beta` branch to update the test app. When that version is ready, merge `beta` into `main` to publish it live.
 
+## Notion board
+
+Each commit gets a card on the Notion **Tasks** board. The commit's first line becomes the card title, and the card body holds the rest of the message plus every changed file with its line counts.
+
+- Commit locally: the `post-commit` hook adds the card under **In progress**. An amend or rebase updates that card through `post-rewrite`.
+- Push to `beta`: the `Notion board` workflow moves the pushed commits to **Beta**.
+- Push or merge to `main`: the workflow moves them to **Live**.
+
+Setup: `pnpm install` turns on the hooks in `.githooks/`. Put `NOTION_TOKEN=...` in `.env.local` and add the same value as the `NOTION_TOKEN` repository secret. The token comes from a Notion integration that the Tasks database is shared with. With no token set, the hooks and workflow skip. Hook output goes to `.git/notion-sync.log`.
+
 ## Project layout
 
 - `src/lib/pace.ts` – pure pace calculations: segments, strategies, checkpoints, unit conversion, formatting

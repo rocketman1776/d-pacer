@@ -3,36 +3,13 @@ import type { Activity, Daily, ExportData, SleepNight, StrengthSet } from "./typ
 const MILE = 1609.344
 const FOOT = 0.3048
 
-export const PIZZA_KCAL = 720
+export const PIZZA_KCAL = 2000
 export const STEPS_PIE_KCAL = 2000
 export const CAN_KCAL = 140
 export const SLICE_KCAL = 285
 export const ELEPHANT_LB = 13000
 export const ESB_FEET = 1454
 export const ESB_FLOORS = 102
-
-export const CITIES: { name: string; miles: number }[] = [
-  { name: "Philadelphia", miles: 97 },
-  { name: "Baltimore", miles: 192 },
-  { name: "Washington", miles: 226 },
-  { name: "Richmond", miles: 343 },
-  { name: "Raleigh", miles: 505 },
-  { name: "Charlotte", miles: 630 },
-  { name: "Atlanta", miles: 860 },
-  { name: "Jacksonville", miles: 940 },
-  { name: "Miami", miles: 1280 },
-  { name: "Austin", miles: 1740 },
-  { name: "Medellín", miles: 2380 },
-  { name: "Los Angeles", miles: 2790 },
-  { name: "Buenos Aires", miles: 5300 },
-]
-
-export type RouteStop = {
-  city: string
-  cityMiles: number
-  waypoint: string | null
-  passedDestination: boolean
-}
 
 export type SportStat = {
   id: string
@@ -56,7 +33,8 @@ export type PersonaKey =
   | "dawn"
   | "afternoon"
 
-export type DayMark = { date: string; sportId: string }
+/** A day on the calendar: its longest sport, and a second sport when the day had one. */
+export type DayMark = { date: string; sportId: string; second?: string }
 
 export type SleepExtreme = {
   date: string
@@ -118,7 +96,7 @@ export type Recap = {
     vo2End: number | null
     estimatedBeats: number | null
     rateBpm: number | null
-    rateIsResting: boolean
+    rateFromDailies: boolean
     restingStart: number | null
     restingEnd: number | null
     maxStart: number | null
@@ -157,27 +135,6 @@ const WEEKDAYS = [
   "Saturday",
 ]
 
-export function routeFor(miles: number): RouteStop | null {
-  if (miles <= 0) return null
-  const next = CITIES.find((city) => city.miles >= miles)
-  if (!next) {
-    const last = CITIES[CITIES.length - 1]
-    return {
-      city: last.name,
-      cityMiles: last.miles,
-      waypoint: CITIES[CITIES.length - 2]?.name ?? null,
-      passedDestination: true,
-    }
-  }
-  const index = CITIES.indexOf(next)
-  return {
-    city: next.name,
-    cityMiles: next.miles,
-    waypoint: index > 0 ? CITIES[index - 1].name : null,
-    passedDestination: false,
-  }
-}
-
 export function foodCount(calories: number, kcalEach: number): number {
   if (calories <= 0 || kcalEach <= 0) return 0
   return Math.round(calories / kcalEach)
@@ -192,8 +149,9 @@ export function buildRecap(data: ExportData): Recap | null {
   const dailies = data.dailies.filter((daily) =>
     daily.date.startsWith(String(year)),
   )
-  const sleeps = data.sleeps.filter((night) =>
-    night.date.startsWith(String(year)),
+  const sleeps = localSleeps(
+    data.sleeps.filter((night) => night.date.startsWith(String(year))),
+    data.dailies,
   )
   if (
     !activities.length &&
@@ -326,6 +284,12 @@ function strengthStat(
   if (!sport) return null
   const strengthActivities = activities.filter((activity) => activity.sportId === "strength")
   const inYear = new Set(strengthActivities.map((activity) => activity.id))
+  // A .fit set with no activity id is skipped on a day whose session summary already counted it.
+  const summarizedDays = new Set(
+    strengthActivities
+      .filter((activity) => activity.liftedPounds)
+      .map((activity) => dayKey(activity.start)),
+  )
   const fromFit = new Map<string, number>()
   let loose = 0
   for (const set of sets) {
@@ -333,7 +297,7 @@ function strengthStat(
     if (set.activityId) {
       if (!inYear.has(set.activityId)) continue
       fromFit.set(set.activityId, (fromFit.get(set.activityId) ?? 0) + set.pounds)
-    } else if (!set.at || set.at.getFullYear() === year) loose += set.pounds
+    } else if (!set.at || !summarizedDays.has(dayKey(set.at))) loose += set.pounds
   }
   let pounds = loose
   for (const activity of strengthActivities) {
@@ -415,17 +379,52 @@ function habitStat(activities: Activity[], sports: SportStat[]): Recap["habits"]
 }
 
 function calendarMarks(activities: Activity[]): DayMark[] {
-  const best = new Map<string, { sportId: string; seconds: number }>()
+  const days = new Map<string, Map<string, number>>()
   for (const activity of activities) {
     const key = dayKey(activity.start)
-    const current = best.get(key)
-    if (!current || activity.movingSeconds > current.seconds) {
-      best.set(key, { sportId: activity.sportId, seconds: activity.movingSeconds })
-    }
+    const sports = days.get(key) ?? new Map<string, number>()
+    sports.set(activity.sportId, (sports.get(activity.sportId) ?? 0) + activity.movingSeconds)
+    days.set(key, sports)
   }
-  return [...best.entries()]
+  return [...days.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, mark]) => ({ date, sportId: mark.sportId }))
+    .map(([date, sports]) => {
+      const ranked = [...sports.entries()].sort((a, b) => b[1] - a[1])
+      return ranked[1]
+        ? { date, sportId: ranked[0][0], second: ranked[1][0] }
+        : { date, sportId: ranked[0][0] }
+    })
+}
+
+/** Moves GMT bed and wake times onto the local clock, using the nearest day that knows its offset. */
+export function localSleeps(nights: SleepNight[], dailies: Daily[]): SleepNight[] {
+  if (!nights.some((night) => night.clock === "gmt")) return nights
+  const offsets = dailies
+    .filter((daily) => daily.utcOffsetMinutes != null)
+    .map((daily) => ({ date: daily.date, minutes: daily.utcOffsetMinutes as number }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const fallback = -new Date().getTimezoneOffset()
+  const offsetFor = (date: string): number => {
+    let found: number | null = null
+    for (const entry of offsets) {
+      if (entry.date > date) return found ?? entry.minutes
+      found = entry.minutes
+    }
+    return found ?? fallback
+  }
+  const shift = (minutes: number | null, offset: number) =>
+    minutes == null ? null : (((minutes + offset) % 1440) + 1440) % 1440
+  return nights.map((night) => {
+    if (night.clock !== "gmt") return night
+    const offset = offsetFor(night.date)
+    return {
+      date: night.date,
+      seconds: night.seconds,
+      score: night.score,
+      bedMinutes: shift(night.bedMinutes, offset),
+      wakeMinutes: shift(night.wakeMinutes, offset),
+    }
+  })
 }
 
 function sleepStat(nights: SleepNight[]): Recap["sleep"] {
@@ -492,8 +491,12 @@ function heartStat(
   const restingHr = resting.length ? average(resting) : null
   const vo2Start = vo2Days[0]?.vo2 ?? null
   const vo2End = vo2Days[vo2Days.length - 1]?.vo2 ?? null
-  const rateIsResting = restingHr != null
-  const rate = restingHr ?? (avgs.length >= 3 ? average(avgs) : null)
+  const allDay = dailies
+    .map((daily) => daily.avgHr)
+    .filter((hr): hr is number => hr != null && hr > 0)
+  const allDayHr = allDay.length >= 30 ? average(allDay) : null
+  const rateFromDailies = allDayHr != null || restingHr != null
+  const rate = allDayHr ?? restingHr ?? (avgs.length >= 3 ? average(avgs) : null)
   const estimatedBeats =
     rate != null ? Math.round(rate * 60 * 24 * daysInYear(year)) : null
   const restingEnds = ends(
@@ -524,7 +527,7 @@ function heartStat(
     vo2End,
     estimatedBeats,
     rateBpm: rate,
-    rateIsResting,
+    rateFromDailies,
     restingStart: restingEnds.start,
     restingEnd: restingEnds.end,
     maxStart: maxEnds.start,

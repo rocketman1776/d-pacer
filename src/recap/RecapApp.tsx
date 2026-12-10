@@ -1,11 +1,43 @@
 import { useEffect, useState } from "react"
+import MapIntro from "./MapIntro"
 import { ingestJson } from "./parseExport"
-import { jsonFilesFromZip, strengthSetsFromZip } from "./readZip"
-import { sampleExport } from "./sample"
+import { exportFiles, jsonFilesFrom, strengthSetsFrom } from "./readZip"
+import { sampleRecap } from "./sample"
 import { buildSlides, type Slide } from "./slides"
 import SlideView from "./SlideView"
+import type { RouteMapData } from "./routeMap"
 import { buildRecap } from "./stats"
 import { emptyExport } from "./types"
+
+/** The slides are drawn at the designed phone size, then scaled to fit the window. */
+const PHONE_W = 504
+const PHONE_H = 896
+const CONTROLS_H = 56
+
+function measurePhoneScale(): number {
+  if (typeof document === "undefined") return 1
+  const root = document.documentElement
+  return Math.min(
+    root.clientWidth / PHONE_W,
+    (root.clientHeight - CONTROLS_H) / PHONE_H,
+  )
+}
+
+function usePhoneScale(): number {
+  const [scale, setScale] = useState(measurePhoneScale)
+  useEffect(() => {
+    const update = () => setScale(measurePhoneScale())
+    const observer = new ResizeObserver(update)
+    observer.observe(document.documentElement)
+    window.addEventListener("resize", update)
+    update()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", update)
+    }
+  }, [])
+  return Math.max(0.3, scale)
+}
 
 export default function RecapApp() {
   const [phase, setPhase] = useState<"pick" | "reading" | "play" | "error">(
@@ -17,45 +49,98 @@ export default function RecapApp() {
   const [index, setIndex] = useState(0)
   const [shareNote, setShareNote] = useState("")
 
+  const [mapData, setMapData] = useState<RouteMapData | null>(null)
+  /**
+   * A distance slide is two steps, its map and then its numbers. True while on the map step;
+   * mapRun remounts the map so it plays again each time someone steps onto it.
+   */
+  const [atMap, setAtMap] = useState(true)
+  const [mapRun, setMapRun] = useState(0)
+
   const slide = slides[index]
+  const scale = usePhoneScale()
+  const hasMap = (item: Slide | undefined) =>
+    item?.mapMiles != null && mapData != null && !prefersReducedMotion()
+  const showMap = phase === "play" && hasMap(slide) && atMap
+
+  const showMapStep = () => {
+    setAtMap(true)
+    setMapRun((run) => run + 1)
+  }
+  const goNext = () => {
+    if (showMap) {
+      setAtMap(false)
+      return
+    }
+    if (index >= slides.length - 1) return
+    setIndex(index + 1)
+    showMapStep()
+  }
+  /** Back from a slide's numbers replays its map; back from a map lands on the previous slide's numbers. */
+  const goBack = () => {
+    if (hasMap(slide) && !atMap) {
+      showMapStep()
+      return
+    }
+    if (index === 0) return
+    setIndex(index - 1)
+    setAtMap(false)
+  }
+
+  // The map is a separate chunk, fetched while the person picks their export.
+  useEffect(() => {
+    let live = true
+    import("./routeMapData.json")
+      .then((module) => {
+        if (live) setMapData(module.default as RouteMapData)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (phase !== "play") return
       if (event.key === "ArrowRight" || event.key === " ") {
         event.preventDefault()
-        setIndex((current) => Math.min(slides.length - 1, current + 1))
+        goNext()
       }
-      if (event.key === "ArrowLeft")
-        setIndex((current) => Math.max(0, current - 1))
+      if (event.key === "ArrowLeft") goBack()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [phase, slides.length])
+  })
 
   const open = (next: Slide[], isSample: boolean) => {
     setSlides(next)
+    showMapStep()
     setIndex(0)
     setSample(isSample)
     setShareNote("")
     setPhase("play")
   }
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return
+  const onFiles = async (picked: File[]) => {
+    if (!picked.length) return
     setPhase("reading")
     setMessage("")
     try {
-      const jsonFiles = await jsonFilesFromZip(file)
+      const files = await exportFiles(picked)
       const data = emptyExport()
-      for (const entry of jsonFiles) ingestJson(entry.text, data)
-      data.strengthSets = await strengthSetsFromZip(
-        file,
-        data.activities.map((activity) => ({
-          id: activity.id,
-          strength: activity.sportId === "strength",
-        })),
-      )
+      for (const entry of await jsonFilesFrom(files)) ingestJson(entry.text, data)
+      // The activity summaries already carry Garmin's lifting volume; open .fit files only when they don't.
+      const strength = data.activities.filter((activity) => activity.sportId === "strength")
+      if (strength.some((activity) => !activity.liftedPounds)) {
+        data.strengthSets = await strengthSetsFrom(
+          files,
+          data.activities.map((activity) => ({
+            id: activity.id,
+            strength: activity.sportId === "strength",
+          })),
+        )
+      }
       const recap = buildRecap(data)
       if (!recap) {
         setMessage(
@@ -94,60 +179,67 @@ export default function RecapApp() {
   }
 
   if (phase === "play" && slide) {
+    const back = goBack
+    const next = goNext
     return (
       <main className="recap-root is-play">
-        <div className={`recap-phone theme-${slide.theme}`}>
-        <div className="recap-progress" aria-hidden="true">
-          {slides.map((item, itemIndex) => (
-            <span key={item.id} className={itemIndex <= index ? "is-on" : ""} />
-          ))}
-        </div>
-        {sample && <p className="recap-sample">Sample year, not your data</p>}
-        <SlideView slide={slide} onShare={() => void share()} />
-        <div className="recap-nav">
-          <button
-            type="button"
-            onClick={() => setIndex((current) => Math.max(0, current - 1))}
-            disabled={index === 0}
+        <div
+          className="rs-stage"
+          style={{ width: PHONE_W * scale, height: PHONE_H * scale }}
+        >
+          <div
+            className={`rs-phone theme-${slide.theme}`}
+            style={{ transform: `scale(${scale})` }}
           >
-            Back
-          </button>
-          {index < slides.length - 1 ? (
+            <div className="rs-progress" aria-hidden="true">
+              {slides.map((item, itemIndex) => (
+                <span
+                  key={item.id}
+                  className={itemIndex <= index ? "is-on" : ""}
+                />
+              ))}
+            </div>
+            {showMap && mapData && slide.mapMiles != null ? (
+              <MapIntro
+                key={`${slide.id}-${mapRun}`}
+                data={mapData}
+                miles={slide.mapMiles}
+                kicker={slide.kicker}
+              />
+            ) : (
+              <SlideView slide={slide} onShare={() => void share()} />
+            )}
             <button
               type="button"
-              onClick={() => setIndex((current) => current + 1)}
-            >
-              Next
-            </button>
-          ) : (
-            <button type="button" onClick={() => void share()}>
-              Share
-            </button>
-          )}
+              className="rs-tap rs-tap-back"
+              aria-label="Previous slide"
+              onClick={back}
+            />
+            <button
+              type="button"
+              className="rs-tap rs-tap-next"
+              aria-label="Next slide"
+              onClick={next}
+            />
+          </div>
+        </div>
+        <div className="rs-controls">
+          {sample ? <span>Sample year, not your data</span> : null}
+          <button type="button" onClick={back} disabled={index === 0}>
+            Back
+          </button>
           <button
             type="button"
-            className="recap-text"
-            onClick={() => setPhase("pick")}
+            onClick={next}
+            disabled={index === slides.length - 1}
           >
+            Next
+          </button>
+          <button type="button" onClick={() => setPhase("pick")}>
             Start over
           </button>
         </div>
         {shareNote ? <p className="recap-note">{shareNote}</p> : null}
-        </div>
-        <button
-          type="button"
-          className="recap-hit recap-hit-back"
-          aria-label="Previous slide"
-          onClick={() => setIndex((current) => Math.max(0, current - 1))}
-        />
-        <button
-          type="button"
-          className="recap-hit recap-hit-next"
-          aria-label="Next slide"
-          onClick={() =>
-            setIndex((current) => Math.min(slides.length - 1, current + 1))
-          }
-        />
       </main>
     )
   }
@@ -160,7 +252,7 @@ export default function RecapApp() {
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault()
-          void onFile(event.dataTransfer.files[0])
+          void droppedFiles(event.dataTransfer).then(onFiles)
         }}
       >
         <p className="recap-kicker">DPACER</p>
@@ -176,7 +268,19 @@ export default function RecapApp() {
             accept=".zip,application/zip"
             disabled={phase === "reading"}
             onChange={(event) => {
-              void onFile(event.target.files?.[0])
+              void onFiles([...(event.target.files ?? [])])
+              event.target.value = ""
+            }}
+          />
+        </label>
+        <label className="recap-text recap-folder">
+          Already unzipped? Choose the folder
+          <input
+            type="file"
+            disabled={phase === "reading"}
+            {...{ webkitdirectory: "", directory: "" }}
+            onChange={(event) => {
+              void onFiles([...(event.target.files ?? [])])
               event.target.value = ""
             }}
           />
@@ -185,7 +289,7 @@ export default function RecapApp() {
           type="button"
           className="recap-text"
           onClick={() => {
-            const recap = buildRecap(sampleExport())
+            const recap = sampleRecap()
             if (recap) open(buildSlides(recap, { sample: true }), true)
           }}
         >
@@ -202,5 +306,46 @@ export default function RecapApp() {
         </p>
       </form>
     </main>
+  )
+}
+
+/** A dropped zip arrives as one file; a dropped folder has to be walked. */
+async function droppedFiles(transfer: DataTransfer): Promise<File[]> {
+  const entries = [...transfer.items]
+    .map((item) => item.webkitGetAsEntry?.())
+    .filter((entry): entry is FileSystemEntry => !!entry)
+  if (!entries.some((entry) => entry.isDirectory)) return [...transfer.files]
+  const files: File[] = []
+  const visit = async (entry: FileSystemEntry, path: string): Promise<void> => {
+    if (entry.isFile) {
+      const file = await new Promise<File>((resolve, reject) =>
+        (entry as FileSystemFileEntry).file(resolve, reject),
+      )
+      files.push(withPath(file, `${path}${entry.name}`))
+      return
+    }
+    const reader = (entry as FileSystemDirectoryEntry).createReader()
+    while (true) {
+      const batch = await new Promise<FileSystemEntry[]>((resolve, reject) =>
+        reader.readEntries(resolve, reject),
+      )
+      if (!batch.length) break
+      for (const child of batch) await visit(child, `${path}${entry.name}/`)
+    }
+  }
+  for (const entry of entries) await visit(entry, "")
+  return files
+}
+
+function withPath(file: File, path: string): File {
+  Object.defineProperty(file, "webkitRelativePath", { value: path })
+  return file
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
   )
 }

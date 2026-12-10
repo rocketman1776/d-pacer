@@ -7,15 +7,15 @@ import tailwindcss from "@tailwindcss/vite";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
+/** csp.json lists each directive with its sources. */
 function betaContentSecurityPolicy() {
-  const config = JSON.parse(readFileSync(path.join(projectRoot, "vercel.json"), "utf8")) as {
-    headers?: { headers: { key: string; value: string }[] }[];
-  };
-  for (const group of config.headers ?? []) {
-    const policy = group.headers.find((header) => header.key === "Content-Security-Policy");
-    if (policy) return policy.value;
-  }
-  return "";
+  const directives = JSON.parse(readFileSync(path.join(projectRoot, "csp.json"), "utf8")) as Record<
+    string,
+    string[]
+  >;
+  return Object.entries(directives)
+    .map(([directive, sources]) => [directive, ...sources].join(" "))
+    .join("; ");
 }
 
 /** The beta pages are served from the same site as the live app, so lock the beta document itself. */
@@ -34,7 +34,7 @@ function betaCspMeta(): Plugin {
   };
 }
 
-/** Vercel and CloudFront serve privacy, terms, 403, and 404 from copied index.html files. */
+/** CloudFront serves privacy, terms, 403, and 404 from copied index.html files. */
 function legalPageFiles(): Plugin {
   return {
     name: "legal-page-files",

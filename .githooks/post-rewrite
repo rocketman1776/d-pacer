@@ -1,0 +1,6 @@
+#!/bin/sh
+# After an amend or rebase, points the Notion cards at the rewritten commits.
+log="$(git rev-parse --git-dir)/notion-sync.log"
+pairs=$(cut -d' ' -f1,2)
+(printf '%s\n' "$pairs" | node scripts/notion-sync.mjs rewrite >>"$log" 2>&1 &)
+exit 0

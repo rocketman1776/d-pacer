@@ -1,0 +1,544 @@
+// "Connect Garmin" backend: AWS Lambda (Node.js 22), Function URL payload 2.0, behind CloudFront at /api/garmin/.
+// No npm dependencies: Node built-ins plus the AWS SDK v3 packages bundled with the Lambda runtime.
+
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
+const GARMIN_AUTHORIZE_URL = "https://connect.garmin.com/oauth2Confirm";
+const GARMIN_TOKEN_URL = "https://connectapi.garmin.com/di-oauth2-service/oauth/token";
+const GARMIN_API = "https://apis.garmin.com/wellness-api/rest";
+
+const STATE_TTL_SECONDS = 600;
+const ACCESS_TOKEN_EARLY_EXPIRY_SECONDS = 600;
+const JWT_LEEWAY_SECONDS = 60;
+const JWKS_CACHE_MS = 60 * 60 * 1000;
+const JWKS_MIN_REFETCH_MS = 30 * 1000;
+const FETCH_TIMEOUT_MS = 8000;
+const RETURN_TO_ALLOWED = new Set(["/", "/beta/"]);
+const VERIFIER_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+
+// ---------- small pure helpers (exported for tests) ----------
+
+export function base64url(buf) {
+  return Buffer.from(buf).toString("base64url");
+}
+
+export function pkceChallenge(verifier) {
+  return createHash("sha256").update(verifier, "ascii").digest("base64url");
+}
+
+/** 64 chars from the RFC 7636 unreserved set, without modulo bias (66 chars -> rejection sampling). */
+export function generateVerifier(length = 64, rand = randomBytes) {
+  let out = "";
+  while (out.length < length) {
+    for (const b of rand(length * 2)) {
+      if (b < 198) out += VERIFIER_CHARS[b % 66]; // 198 = 3 * 66
+      if (out.length === length) break;
+    }
+  }
+  return out;
+}
+
+export function generateState(rand = randomBytes) {
+  return base64url(rand(32));
+}
+
+export function normalizeReturnTo(value) {
+  return typeof value === "string" && RETURN_TO_ALLOWED.has(value) ? value : "/";
+}
+
+/** Constant-time string compare; hashing first hides length differences. */
+export function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length === 0 || b.length === 0) return false;
+  const ha = createHash("sha256").update(a).digest();
+  const hb = createHash("sha256").update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
+
+function json(statusCode, body, extraHeaders = {}) {
+  return {
+    statusCode,
+    headers: { "content-type": "application/json", "cache-control": "no-store", ...extraHeaders },
+    body: JSON.stringify(body),
+  };
+}
+
+function redirect(location) {
+  return { statusCode: 302, headers: { location, "cache-control": "no-store" }, body: "" };
+}
+
+function header(event, name) {
+  const headers = event.headers || {};
+  return headers[name] ?? headers[name.toLowerCase()];
+}
+
+function readBody(event) {
+  if (!event.body) return "";
+  return event.isBase64Encoded ? Buffer.from(event.body, "base64").toString("utf8") : event.body;
+}
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// ---------- the app (all I/O injected) ----------
+
+/**
+ * deps:
+ *   env: { TABLE_NAME, SECRET_ID, ORIGIN_VERIFY, SITE_ORIGIN, CLERK_ISSUER, REDIRECT_URI }
+ *   store: { get(pk) -> item|null, put(item, {ifRefreshToken?}) -> boolean, delete(pk) -> oldItem|null }
+ *   getSecret: () -> Promise<{client_id, client_secret}>
+ *   fetch: fetch-compatible function
+ *   now: () -> epoch ms (optional)
+ *   randomBytes: (n) -> Buffer (optional)
+ *   logger: { error } (optional)
+ */
+export function createApp(deps) {
+  const env = deps.env;
+  const store = deps.store;
+  const doFetch = deps.fetch;
+  const now = deps.now || (() => Date.now());
+  const rand = deps.randomBytes || randomBytes;
+  const logger = deps.logger || console;
+  const nowSec = () => Math.floor(now() / 1000);
+
+  // ----- secret cache -----
+  let secretPromise = null;
+  function getSecret() {
+    if (!secretPromise) {
+      secretPromise = Promise.resolve(deps.getSecret()).catch((err) => {
+        secretPromise = null;
+        throw err;
+      });
+    }
+    return secretPromise;
+  }
+
+  // ----- Clerk JWKS cache -----
+  let jwks = { keys: new Map(), fetchedAt: 0 };
+  let jwksInflight = null;
+
+  async function fetchJwks() {
+    if (!jwksInflight) {
+      jwksInflight = (async () => {
+        const res = await doFetch(`${env.CLERK_ISSUER}/.well-known/jwks.json`, {
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        if (!res.ok) throw new Error(`JWKS fetch failed: ${res.status}`);
+        const body = await res.json();
+        const keys = new Map();
+        for (const jwk of body.keys || []) {
+          if (jwk.kty !== "RSA" || !jwk.kid) continue;
+          if (jwk.use && jwk.use !== "sig") continue;
+          if (jwk.alg && jwk.alg !== "RS256") continue;
+          try {
+            const key = await crypto.subtle.importKey(
+              "jwk",
+              { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
+              { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+              false,
+              ["verify"],
+            );
+            keys.set(jwk.kid, key);
+          } catch (err) {
+            logger.error("garmin: skipping unusable JWKS key", jwk.kid, err?.message);
+          }
+        }
+        jwks = { keys, fetchedAt: now() };
+      })().finally(() => {
+        jwksInflight = null;
+      });
+    }
+    return jwksInflight;
+  }
+
+  async function getSigningKey(kid) {
+    if (!jwks.fetchedAt || now() - jwks.fetchedAt > JWKS_CACHE_MS) await fetchJwks();
+    let key = jwks.keys.get(kid);
+    if (!key && now() - jwks.fetchedAt > JWKS_MIN_REFETCH_MS) {
+      // Unknown kid: Clerk may have rotated keys. Refetch once (throttled so random kids can't hammer Clerk).
+      await fetchJwks();
+      key = jwks.keys.get(kid);
+    }
+    return key || null;
+  }
+
+  function decodeJson(segment) {
+    return JSON.parse(Buffer.from(segment, "base64url").toString("utf8"));
+  }
+
+  /** Returns the verified payload or throws HttpError(401). */
+  async function verifyClerkJwt(token) {
+    const fail = (why) => new HttpError(401, why);
+    if (typeof token !== "string") throw fail("missing token");
+    const parts = token.split(".");
+    if (parts.length !== 3) throw fail("malformed token");
+    let headerJson, payload;
+    try {
+      headerJson = decodeJson(parts[0]);
+      payload = decodeJson(parts[1]);
+    } catch {
+      throw fail("malformed token");
+    }
+    if (headerJson.alg !== "RS256" || typeof headerJson.kid !== "string") throw fail("unsupported token");
+    let key;
+    try {
+      key = await getSigningKey(headerJson.kid);
+    } catch (err) {
+      logger.error("garmin: JWKS unavailable", err?.message);
+      throw fail("cannot verify token");
+    }
+    if (!key) throw fail("unknown signing key");
+    const ok = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      Buffer.from(parts[2], "base64url"),
+      Buffer.from(`${parts[0]}.${parts[1]}`, "ascii"),
+    );
+    if (!ok) throw fail("bad signature");
+    if (!payload || typeof payload !== "object") throw fail("bad payload");
+    if (payload.iss !== env.CLERK_ISSUER) throw fail("bad issuer");
+    const t = nowSec();
+    if (typeof payload.exp !== "number" || payload.exp + JWT_LEEWAY_SECONDS < t) throw fail("expired");
+    if (payload.nbf !== undefined && (typeof payload.nbf !== "number" || payload.nbf - JWT_LEEWAY_SECONDS > t)) {
+      throw fail("not yet valid");
+    }
+    if (payload.azp !== undefined) {
+      const azpOk =
+        payload.azp === env.SITE_ORIGIN || /^http:\/\/localhost(:\d{1,5})?$/.test(String(payload.azp));
+      if (!azpOk) throw fail("bad azp");
+    }
+    if (typeof payload.sub !== "string" || !payload.sub) throw fail("no subject");
+    return payload;
+  }
+
+  async function requireUser(event) {
+    const auth = header(event, "authorization");
+    const m = typeof auth === "string" ? /^Bearer\s+(\S+)$/i.exec(auth) : null;
+    if (!m) throw new HttpError(401, "missing bearer token");
+    const payload = await verifyClerkJwt(m[1]);
+    return payload.sub;
+  }
+
+  // ----- Garmin calls -----
+
+  async function tokenRequest(params) {
+    const secret = await getSecret();
+    const body = new URLSearchParams({
+      ...params,
+      client_id: secret.client_id,
+      client_secret: secret.client_secret,
+    });
+    const res = await doFetch(GARMIN_TOKEN_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: body.toString(),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const err = new Error(`Garmin token endpoint returned ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const tok = await res.json();
+    if (!tok || typeof tok.access_token !== "string" || typeof tok.refresh_token !== "string") {
+      throw new Error("Garmin token response missing tokens");
+    }
+    return tok;
+  }
+
+  function tokenFields(tok) {
+    const t = nowSec();
+    const expiresIn = Number(tok.expires_in) || 86400;
+    const refreshExpiresIn = Number(tok.refresh_token_expires_in) || 0;
+    return {
+      accessToken: tok.access_token,
+      accessTokenExpiresAt: t + expiresIn,
+      refreshToken: tok.refresh_token,
+      // 0 = unknown; treat as "try it and see".
+      refreshTokenExpiresAt: refreshExpiresIn ? t + refreshExpiresIn : 0,
+    };
+  }
+
+  async function garminGet(path, accessToken) {
+    const res = await doFetch(`${GARMIN_API}${path}`, {
+      headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`Garmin GET ${path} returned ${res.status}`);
+    return res.json();
+  }
+
+  /**
+   * Returns a usable Garmin access token for this Clerk user, refreshing (and saving the rotated
+   * refresh token) when it is within 600 s of expiry. Returns null if the user is not connected.
+   */
+  async function getValidAccessToken(clerkUserId) {
+    const pk = `user#${clerkUserId}`;
+    const item = await store.get(pk);
+    if (!item) return null;
+    if (item.accessToken && Number(item.accessTokenExpiresAt) - ACCESS_TOKEN_EARLY_EXPIRY_SECONDS > nowSec()) {
+      return item.accessToken;
+    }
+    if (item.refreshTokenExpiresAt && Number(item.refreshTokenExpiresAt) <= nowSec()) {
+      const err = new Error("Garmin refresh token expired");
+      err.code = "REFRESH_EXPIRED";
+      throw err;
+    }
+    const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: item.refreshToken });
+    const updated = { ...item, ...tokenFields(tok) };
+    if (tok.scope !== undefined) updated.scope = tok.scope;
+    // Conditional on the refresh token we used, so a concurrent refresh can't be overwritten with a stale one.
+    const saved = await store.put(updated, { ifRefreshToken: item.refreshToken });
+    if (!saved) {
+      const latest = await store.get(pk);
+      if (latest?.accessToken) return latest.accessToken;
+    }
+    return updated.accessToken;
+  }
+
+  // ----- routes -----
+
+  async function start(event) {
+    const clerkUserId = await requireUser(event);
+    let body = {};
+    const raw = readBody(event);
+    if (raw.trim()) {
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return json(400, { error: "invalid_json" });
+      }
+    }
+    const returnTo = normalizeReturnTo(body && typeof body === "object" ? body.returnTo : undefined);
+    const state = generateState(rand);
+    const verifier = generateVerifier(64, rand);
+    const secret = await getSecret();
+    await store.put({ pk: `state#${state}`, clerkUserId, verifier, returnTo, ttl: nowSec() + STATE_TTL_SECONDS });
+    const url = new URL(GARMIN_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      response_type: "code",
+      client_id: secret.client_id,
+      code_challenge: pkceChallenge(verifier),
+      code_challenge_method: "S256",
+      redirect_uri: env.REDIRECT_URI,
+      state,
+    }).toString();
+    return json(200, { url: url.toString() });
+  }
+
+  async function callback(event) {
+    const q = event.queryStringParameters || {};
+    let returnTo = "/";
+    const fail = (reason) => {
+      logger.error("garmin: callback failed:", reason);
+      return redirect(`${env.SITE_ORIGIN}${returnTo}?garmin=error`);
+    };
+    try {
+      const state = typeof q.state === "string" ? q.state : "";
+      if (!state || state.length > 200) return fail("missing state");
+      // Atomic read-and-delete: each state works once.
+      const stateItem = await store.delete(`state#${state}`);
+      if (!stateItem) return fail("unknown state");
+      returnTo = normalizeReturnTo(stateItem.returnTo);
+      if (!(Number(stateItem.ttl) > nowSec())) return fail("expired state");
+      if (q.error) return fail("authorization denied or failed at Garmin");
+      if (typeof q.code !== "string" || !q.code) return fail("missing code");
+
+      const tok = await tokenRequest({
+        grant_type: "authorization_code",
+        code: q.code,
+        code_verifier: stateItem.verifier,
+        redirect_uri: env.REDIRECT_URI,
+      });
+      const fields = tokenFields(tok);
+      const idBody = await garminGet("/user/id", fields.accessToken);
+      const garminUserId = idBody?.userId != null ? String(idBody.userId) : "";
+      if (!garminUserId) return fail("Garmin user id missing");
+      const permissions = await garminGet("/user/permissions", fields.accessToken);
+      const clerkUserId = stateItem.clerkUserId;
+
+      // Clean up mappings that would otherwise go stale.
+      const previous = await store.get(`user#${clerkUserId}`);
+      if (previous?.garminUserId && previous.garminUserId !== garminUserId) {
+        await store.delete(`garmin#${previous.garminUserId}`);
+      }
+      const previousOwner = await store.get(`garmin#${garminUserId}`);
+      if (previousOwner?.clerkUserId && previousOwner.clerkUserId !== clerkUserId) {
+        await store.delete(`user#${previousOwner.clerkUserId}`);
+      }
+
+      await store.put({
+        pk: `user#${clerkUserId}`,
+        garminUserId,
+        ...fields,
+        permissions: Array.isArray(permissions) ? permissions.filter((p) => typeof p === "string") : [],
+        connectedAt: new Date(now()).toISOString(),
+      });
+      await store.put({ pk: `garmin#${garminUserId}`, clerkUserId });
+      return redirect(`${env.SITE_ORIGIN}${returnTo}?garmin=connected`);
+    } catch (err) {
+      return fail(err?.message || "unexpected error");
+    }
+  }
+
+  async function status(event) {
+    const clerkUserId = await requireUser(event);
+    const item = await store.get(`user#${clerkUserId}`);
+    if (!item) return json(200, { connected: false });
+    return json(200, {
+      connected: true,
+      permissions: Array.isArray(item.permissions) ? item.permissions : [],
+      connectedAt: item.connectedAt,
+    });
+  }
+
+  async function disconnect(event) {
+    const clerkUserId = await requireUser(event);
+    const item = await store.get(`user#${clerkUserId}`);
+    if (!item) return json(200, { connected: false });
+
+    let accessToken = null;
+    try {
+      accessToken = await getValidAccessToken(clerkUserId);
+    } catch (err) {
+      // Refresh token dead/revoked: nothing left to deregister with; still remove our copy.
+      logger.error("garmin: could not get access token for deregistration:", err?.message);
+    }
+    if (accessToken) {
+      let res;
+      try {
+        res = await doFetch(`${GARMIN_API}/user/registration`, {
+          method: "DELETE",
+          headers: { authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+      } catch (err) {
+        logger.error("garmin: deregistration request failed:", err?.message);
+        return json(502, { error: "garmin_unavailable" });
+      }
+      if (!res.ok && res.status !== 401 && res.status !== 404) {
+        logger.error("garmin: deregistration returned", res.status);
+        return json(502, { error: "garmin_unavailable" });
+      }
+    }
+    await store.delete(`user#${clerkUserId}`);
+    if (item.garminUserId) {
+      const mapping = await store.get(`garmin#${item.garminUserId}`);
+      if (!mapping || mapping.clerkUserId === clerkUserId) await store.delete(`garmin#${item.garminUserId}`);
+    }
+    return json(200, { connected: false });
+  }
+
+  const routes = {
+    "/api/garmin/start": { POST: start },
+    "/api/garmin/callback": { GET: callback },
+    "/api/garmin/status": { GET: status },
+    "/api/garmin/connection": { DELETE: disconnect },
+  };
+
+  async function handler(event) {
+    if (!safeEqual(header(event, "x-origin-verify"), env.ORIGIN_VERIFY)) {
+      return json(403, { error: "forbidden" });
+    }
+    let path = event.rawPath || "/";
+    if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+    const route = routes[path];
+    if (!route) return json(404, { error: "not_found" });
+    const method = (event.requestContext?.http?.method || "GET").toUpperCase();
+    const fn = route[method];
+    if (!fn) return json(405, { error: "method_not_allowed" }, { allow: Object.keys(route).join(", ") });
+    try {
+      return await fn(event);
+    } catch (err) {
+      if (err instanceof HttpError) return json(err.status, { error: "unauthorized" });
+      logger.error("garmin: unhandled error on", path, err?.message);
+      return json(500, { error: "internal_error" });
+    }
+  }
+
+  return { handler, getValidAccessToken, verifyClerkJwt };
+}
+
+// ---------- default wiring for Lambda ----------
+
+let defaultAppPromise = null;
+
+async function createDefaultApp() {
+  const [{ DynamoDBClient }, ddbLib, { SecretsManagerClient, GetSecretValueCommand }] = await Promise.all([
+    import("@aws-sdk/client-dynamodb"),
+    import("@aws-sdk/lib-dynamodb"),
+    import("@aws-sdk/client-secrets-manager"),
+  ]);
+  const { DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand } = ddbLib;
+  const env = process.env;
+  const TableName = env.TABLE_NAME;
+  const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
+    marshallOptions: { removeUndefinedValues: true },
+  });
+  const sm = new SecretsManagerClient({});
+
+  const store = {
+    async get(pk) {
+      const out = await ddb.send(new GetCommand({ TableName, Key: { pk }, ConsistentRead: true }));
+      return out.Item || null;
+    },
+    async put(item, opts = {}) {
+      const input = { TableName, Item: item };
+      if (opts.ifRefreshToken !== undefined) {
+        input.ConditionExpression = "refreshToken = :rt";
+        input.ExpressionAttributeValues = { ":rt": opts.ifRefreshToken };
+      }
+      try {
+        await ddb.send(new PutCommand(input));
+        return true;
+      } catch (err) {
+        if (err?.name === "ConditionalCheckFailedException") return false;
+        throw err;
+      }
+    },
+    async delete(pk) {
+      const out = await ddb.send(new DeleteCommand({ TableName, Key: { pk }, ReturnValues: "ALL_OLD" }));
+      return out.Attributes || null;
+    },
+  };
+
+  return createApp({
+    env: {
+      TABLE_NAME: env.TABLE_NAME,
+      SECRET_ID: env.SECRET_ID,
+      ORIGIN_VERIFY: env.ORIGIN_VERIFY,
+      SITE_ORIGIN: env.SITE_ORIGIN,
+      CLERK_ISSUER: env.CLERK_ISSUER,
+      REDIRECT_URI: env.REDIRECT_URI,
+    },
+    store,
+    fetch: globalThis.fetch,
+    async getSecret() {
+      const out = await sm.send(new GetSecretValueCommand({ SecretId: env.SECRET_ID }));
+      const parsed = JSON.parse(out.SecretString || "{}");
+      if (!parsed.client_id || !parsed.client_secret) throw new Error("Garmin secret is missing client_id/client_secret");
+      return { client_id: parsed.client_id, client_secret: parsed.client_secret };
+    },
+  });
+}
+
+function defaultApp() {
+  if (!defaultAppPromise) {
+    defaultAppPromise = createDefaultApp().catch((err) => {
+      defaultAppPromise = null;
+      throw err;
+    });
+  }
+  return defaultAppPromise;
+}
+
+export async function handler(event) {
+  return (await defaultApp()).handler(event);
+}
+
+export async function getValidAccessToken(clerkUserId) {
+  return (await defaultApp()).getValidAccessToken(clerkUserId);
+}

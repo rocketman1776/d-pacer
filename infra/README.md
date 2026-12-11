@@ -1,0 +1,27 @@
+# Garmin API infrastructure
+
+`https://dpacer.app/api/garmin/*` is served by the Lambda function `dpacer-garmin-api` (us-east-1). The code is in `api/garmin/index.mjs`.
+
+## Pieces
+
+| Piece | Name | Notes |
+|---|---|---|
+| Secret | `dpacer/garmin` (Secrets Manager) | JSON `{"client_id","client_secret"}` from the Garmin developer portal. Edit it in the console; never commit it. |
+| Table | `dpacer-garmin` (DynamoDB) | Key `pk`: `state#…` (10-minute OAuth states, expired by `ttl`), `user#<clerk id>` (Garmin tokens), `garmin#<garmin id>` (back-mapping for webhooks). |
+| Role | `dpacer-garmin-api` | Logs, get/put/update/delete on that table, read on that one secret. |
+| Function | `dpacer-garmin-api` | Node 22, arm64. Public function URL, but it answers 403 unless the request carries CloudFront's `x-origin-verify` header. |
+| CloudFront | distribution `E2AZNBHJD1TPJK` | Origin `garmin-api-lambda` (the function URL, custom header `x-origin-verify`) and behavior `/api/*`: all methods, managed `CachingDisabled` cache policy, managed `AllViewerExceptHostHeader` origin request policy, the site's response headers policy, no viewer function. |
+
+`infra/garmin-api.sh` creates or updates everything except the CloudFront wiring, which was added by hand. The `x-origin-verify` value lives in the function's `ORIGIN_VERIFY` environment variable and in the CloudFront origin's custom header; if you change one, change the other.
+
+The distribution's custom error pages replace 403 and 404 responses on every path, so API 403s and 404s reach the browser as HTML. The app treats those as "API unavailable".
+
+## Deploying code
+
+```bash
+infra/garmin-api.sh code
+```
+
+## Garmin portal
+
+The app's redirect URL must be `https://dpacer.app/api/garmin/callback`.

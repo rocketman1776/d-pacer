@@ -1273,6 +1273,33 @@ input::-webkit-inner-spin-button { appearance: none; }
   font-weight: 650;
 }
 .saved-run-status { margin: 8px 0 0; color: #4b6478; font-size: 12px; font-weight: 550; }
+.garmin-connect {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #e1e8ef;
+  border-radius: 16px;
+  background: #fff;
+}
+.garmin-connect-row { display: flex; align-items: center; gap: 12px; }
+.garmin-connect-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.garmin-connect-text strong { color: #16324f; font-size: 14px; font-weight: 650; }
+.garmin-connect-text span { color: #4b6478; font-size: 12px; font-weight: 450; line-height: 1.4; }
+.garmin-connect button { flex-shrink: 0; }
+.garmin-connect button:disabled { cursor: default; opacity: .6; }
+.garmin-connect-disconnect {
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: #d1242f;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.garmin-connect .saved-run-status { margin-top: 8px; }
+.dark .garmin-connect { border-color: #333; background: #202020; }
+.dark .garmin-connect-text strong { color: #e6e6e6; }
+.dark .garmin-connect-text span { color: #a3b3c2; }
+.dark .garmin-connect-disconnect { color: #ff6b6b; }
 .dark .garmin-howto,
 .dark .saved-run-status { color: #a3b3c2; }
 .dark .garmin-howto strong { color: #e6e6e6; }

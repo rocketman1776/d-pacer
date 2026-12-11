@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import GarminHowTo from "./GarminHowTo";
 import { DownloadIcon, GearIcon } from "./icons";
 import { downloadWorkoutFit } from "../lib/downloadFit";
@@ -10,12 +10,15 @@ export default function SavedWorkouts({
   onOpen,
   onEdit,
   onUpdate,
+  garmin,
 }: {
   workouts: SavedWorkout[];
   activeId: string;
   onOpen: (workout: SavedWorkout) => void;
   onEdit: (workout: SavedWorkout) => void;
   onUpdate: (workouts: SavedWorkout[]) => Promise<void>;
+  /** Account-level Garmin control, shown under the list when Clerk is on. */
+  garmin?: ReactNode;
 }) {
   const [editingId, setEditingId] = useState("");
   const [draft, setDraft] = useState("");
@@ -225,6 +228,7 @@ export default function SavedWorkouts({
         </div>
       )}
       {workouts.length > 0 && <GarminHowTo />}
+      {garmin}
       {status && (
         <p aria-live="polite" className="saved-run-status">
           {status}

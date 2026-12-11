@@ -62,6 +62,12 @@ function json(statusCode, body, extraHeaders = {}) {
   };
 }
 
+/** Garmin answers {"permissions": [...]}; its spec shows a bare array, so accept both. */
+export function permissionList(body) {
+  const list = Array.isArray(body) ? body : body?.permissions;
+  return Array.isArray(list) ? list.filter((p) => typeof p === "string") : [];
+}
+
 function redirect(location) {
   return { statusCode: 302, headers: { location, "cache-control": "no-store" }, body: "" };
 }
@@ -374,7 +380,7 @@ export function createApp(deps) {
         pk: `user#${clerkUserId}`,
         garminUserId,
         ...fields,
-        permissions: Array.isArray(permissions) ? permissions.filter((p) => typeof p === "string") : [],
+        permissions: permissionList(permissions),
         connectedAt: new Date(now()).toISOString(),
       });
       await store.put({ pk: `garmin#${garminUserId}`, clerkUserId });

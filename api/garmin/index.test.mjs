@@ -1,6 +1,6 @@
 import { generateKeyPairSync, createSign } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { createApp, generateVerifier, normalizeReturnTo, pkceChallenge, safeEqual } from "./index.mjs";
+import { createApp, generateVerifier, normalizeReturnTo, permissionList, pkceChallenge, safeEqual } from "./index.mjs";
 
 const ENV = {
   TABLE_NAME: "t",
@@ -194,7 +194,7 @@ describe("callback", () => {
         });
       }
       if (url.endsWith("/user/id")) return jsonResponse({ userId: "g-1" });
-      if (url.endsWith("/user/permissions")) return jsonResponse(["ACTIVITY_EXPORT"]);
+      if (url.endsWith("/user/permissions")) return jsonResponse({ permissions: ["ACTIVITY_EXPORT"] });
       return jsonResponse({}, 500);
     };
     const { app, store } = makeApp({ garmin });
@@ -328,5 +328,14 @@ describe("Clerk JWT verification", () => {
     expect((await app.handler(event("GET", "/api/garmin/status"))).statusCode).toBe(401);
     const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
     expect((await statusWith(`${enc({ alg: "none", kid: KID })}.${enc(goodClaims())}.`)).statusCode).toBe(401);
+  });
+});
+
+describe("permissionList", () => {
+  it("reads Garmin's object reply, a bare array, and junk", () => {
+    expect(permissionList({ permissions: ["ACTIVITY_EXPORT", "HEALTH_EXPORT", 7] })).toEqual(["ACTIVITY_EXPORT", "HEALTH_EXPORT"]);
+    expect(permissionList(["WORKOUT_IMPORT"])).toEqual(["WORKOUT_IMPORT"]);
+    expect(permissionList(null)).toEqual([]);
+    expect(permissionList({})).toEqual([]);
   });
 });

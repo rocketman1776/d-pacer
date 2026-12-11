@@ -4,6 +4,8 @@ import {
   disconnectGarmin,
   fetchGarminStatus,
   readGarminReturn,
+  sendGarminWorkout,
+  sendWorkoutErrorMessage,
   startGarminConnect,
   withoutGarminParam,
 } from "./garminApi";
@@ -122,5 +124,83 @@ describe("Garmin return param", () => {
   it("removes garmin but keeps other params and the hash", () => {
     expect(withoutGarminParam("/beta/", "?r=half&garmin=connected&u=mi", "#splits")).toBe("/beta/?r=half&u=mi#splits");
     expect(withoutGarminParam("/", "?garmin=error", "")).toBe("/");
+  });
+});
+
+describe("sendGarminWorkout", () => {
+  const payload = {
+    name: "Park 5K",
+    description: "Even pace · finish 25:00",
+    steps: [{ distanceMeters: 5000, speedLow: 3.226, speedHigh: 3.449, description: "0-5 km · 5:00/km, finish 25:00" }],
+  };
+
+  async function failure(promise: Promise<unknown>) {
+    try {
+      await promise;
+    } catch (error) {
+      return error;
+    }
+    throw new Error("expected a failure");
+  }
+
+  it("posts the workout as JSON to the root API path", async () => {
+    const fetch = mockFetch(json({ workoutId: 42 }));
+    await expect(sendGarminWorkout("tok", payload)).resolves.toBe(42);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/garmin/workouts");
+    expect(init.method).toBe("POST");
+    const headers = init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer tok");
+    expect(headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(init.body as string)).toEqual(payload);
+  });
+
+  it("accepts a null workout id", async () => {
+    mockFetch(json({ workoutId: null }));
+    await expect(sendGarminWorkout("tok", payload)).resolves.toBeNull();
+  });
+
+  it("needs a token", async () => {
+    const fetch = mockFetch(json({ workoutId: 1 }));
+    expect(await errorKind(sendGarminWorkout(null, payload))).toBe("unauthorized");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [403, "permission_missing", "Allow workout import for DPACER in Garmin Connect, then try again."],
+    [409, "not_connected", "Reconnect Garmin, then try again."],
+    [409, "reconnect_required", "Reconnect Garmin, then try again."],
+    [429, "rate_limited", "Garmin is busy. Try again in a minute."],
+    [502, "garmin_rejected", "Garmin did not accept this workout."],
+    [502, "garmin_unavailable", "Could not reach Garmin. Try again."],
+    [400, "invalid_workout", "Could not reach Garmin. Try again."],
+  ])("reads a %i %s answer", async (status, code, message) => {
+    mockFetch(json({ error: code }, status));
+    const error = await failure(sendGarminWorkout("tok", payload));
+    expect(error).toBeInstanceOf(GarminApiError);
+    expect((error as GarminApiError).kind).toBe("server");
+    expect((error as GarminApiError).code).toBe(code);
+    expect(sendWorkoutErrorMessage(error)).toBe(message);
+  });
+
+  it("ignores unknown error codes", async () => {
+    mockFetch(json({ error: "something_else" }, 500));
+    const error = await failure(sendGarminWorkout("tok", payload));
+    expect((error as GarminApiError).code).toBeUndefined();
+    expect(sendWorkoutErrorMessage(error)).toBe("Could not reach Garmin. Try again.");
+  });
+
+  it("treats 404 and HTML as unavailable", async () => {
+    mockFetch(new Response("<!doctype html>", { status: 200, headers: { "content-type": "text/html" } }));
+    expect(await errorKind(sendGarminWorkout("tok", payload))).toBe("unavailable");
+    mockFetch(new Response("nope", { status: 404 }));
+    expect(await errorKind(sendGarminWorkout("tok", payload))).toBe("unavailable");
+  });
+
+  it("reports network failures", async () => {
+    mockFetch(new TypeError("offline"));
+    const error = await failure(sendGarminWorkout("tok", payload));
+    expect((error as GarminApiError).kind).toBe("network");
+    expect(sendWorkoutErrorMessage(error)).toBe("Could not reach Garmin. Try again.");
   });
 });

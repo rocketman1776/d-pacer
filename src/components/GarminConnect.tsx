@@ -9,6 +9,7 @@ import {
   withoutGarminParam,
   type GarminReturn,
 } from "../lib/garminApi";
+import { useGarminLink } from "../lib/garminLink";
 
 type View =
   | { kind: "loading" }
@@ -43,6 +44,13 @@ export default function GarminConnect() {
     const { pathname, search, hash } = window.location;
     window.history.replaceState(window.history.state, "", withoutGarminParam(pathname, search, hash));
   }, [returned]);
+
+  const connected = view.kind === "connected" || view.kind === "disconnecting";
+  const setLinked = useGarminLink()?.setConnected;
+  useEffect(() => {
+    setLinked?.(connected);
+  }, [connected, setLinked]);
+  useEffect(() => () => setLinked?.(false), [setLinked]);
 
   const load = useCallback(async () => {
     setView({ kind: "loading" });
@@ -90,8 +98,6 @@ export default function GarminConnect() {
       </p>
     ) : null;
   }
-
-  const connected = view.kind === "connected" || view.kind === "disconnecting";
 
   return (
     <div aria-busy={view.kind === "loading"} className="garmin-connect">

@@ -7,6 +7,7 @@ import GoalSection from "./components/GoalSection";
 import { MoonIcon, SunIcon } from "./components/icons";
 import PaceBand from "./components/PaceBand";
 import GarminConnect from "./components/GarminConnect";
+import GarminLinkProvider from "./components/GarminLinkProvider";
 import ForbiddenPage, { isForbiddenPath } from "./components/ForbiddenPage";
 import NotFoundPage, { isPlannerPath } from "./components/NotFoundPage";
 import PrivacyPage, { isPrivacyPath } from "./components/PrivacyPage";
@@ -482,13 +483,15 @@ function ClerkPlanner() {
   };
 
   return (
-    <Planner
-      garmin={isLoaded && isSignedIn ? <GarminConnect /> : undefined}
-      onPersist={isSignedIn ? persist : undefined}
-      savedWorkouts={savedWorkouts}
-      signedIn={Boolean(isLoaded && isSignedIn)}
-      signedOut={isLoaded && !isSignedIn}
-    />
+    <GarminLinkProvider>
+      <Planner
+        garmin={isLoaded && isSignedIn ? <GarminConnect /> : undefined}
+        onPersist={isSignedIn ? persist : undefined}
+        savedWorkouts={savedWorkouts}
+        signedIn={Boolean(isLoaded && isSignedIn)}
+        signedOut={isLoaded && !isSignedIn}
+      />
+    </GarminLinkProvider>
   );
 }
 

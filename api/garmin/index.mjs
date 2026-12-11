@@ -6,6 +6,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 const GARMIN_AUTHORIZE_URL = "https://connect.garmin.com/oauth2Confirm";
 const GARMIN_TOKEN_URL = "https://connectapi.garmin.com/di-oauth2-service/oauth/token";
 const GARMIN_API = "https://apis.garmin.com/wellness-api/rest";
+const GARMIN_WORKOUT_URL = "https://apis.garmin.com/workoutportal/workout/v2";
 
 const STATE_TTL_SECONDS = 600;
 const ACCESS_TOKEN_EARLY_EXPIRY_SECONDS = 600;
@@ -62,10 +63,95 @@ function json(statusCode, body, extraHeaders = {}) {
   };
 }
 
-/** Garmin answers {"permissions": [...]}; its spec shows a bare array, so accept both. */
+/** Garmin answers {"permissions": [...]}; a bare array is accepted too. */
 export function permissionList(body) {
   const list = Array.isArray(body) ? body : body?.permissions;
   return Array.isArray(list) ? list.filter((p) => typeof p === "string") : [];
+}
+
+const WORKOUT_NAME_MAX = 100;
+const WORKOUT_DESCRIPTION_MAX = 1024;
+const STEP_DESCRIPTION_MAX = 512;
+const MAX_STEPS = 100;
+const MIN_DISTANCE_METERS = 1;
+const MAX_DISTANCE_METERS = 100000;
+const MIN_SPEED = 0.5;
+const MAX_SPEED = 12;
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isNumberInRange(value, min, max) {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+
+/** Optional text: undefined/null -> null, string -> trimmed and truncated (empty -> null), anything else -> undefined (invalid). */
+function optionalText(value, max) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, max) : null;
+}
+
+/** Returns the cleaned workout request, or null if anything is invalid. */
+export function validateWorkoutInput(body) {
+  if (!isPlainObject(body)) return null;
+  if (typeof body.name !== "string") return null;
+  const name = body.name.trim().slice(0, WORKOUT_NAME_MAX);
+  if (!name) return null;
+  const description = optionalText(body.description, WORKOUT_DESCRIPTION_MAX);
+  if (description === undefined) return null;
+  if (!Array.isArray(body.steps) || body.steps.length < 1 || body.steps.length > MAX_STEPS) return null;
+  const steps = [];
+  for (const step of body.steps) {
+    if (!isPlainObject(step)) return null;
+    const { distanceMeters, speedLow, speedHigh } = step;
+    if (!isNumberInRange(distanceMeters, MIN_DISTANCE_METERS, MAX_DISTANCE_METERS)) return null;
+    if (!isNumberInRange(speedLow, MIN_SPEED, MAX_SPEED)) return null;
+    if (!isNumberInRange(speedHigh, MIN_SPEED, MAX_SPEED)) return null;
+    if (speedLow > speedHigh) return null;
+    const stepDescription = optionalText(step.description, STEP_DESCRIPTION_MAX);
+    if (stepDescription === undefined) return null;
+    steps.push({ distanceMeters, speedLow, speedHigh, description: stepDescription });
+  }
+  return { name, description, steps };
+}
+
+/** Builds the Garmin workout payload for a validated request (one running segment, one distance step per input step). */
+export function buildGarminWorkout(input) {
+  return {
+    workoutName: input.name,
+    description: input.description ?? null,
+    sport: "RUNNING",
+    workoutProvider: "DPACER",
+    workoutSourceId: "DPACER",
+    isSessionTransitionEnabled: false,
+    poolLength: null,
+    poolLengthUnit: null,
+    segments: [
+      {
+        segmentOrder: 1,
+        sport: "RUNNING",
+        poolLength: null,
+        poolLengthUnit: null,
+        steps: input.steps.map((step, i) => ({
+          type: "WorkoutStep",
+          stepOrder: i + 1,
+          intensity: "ACTIVE",
+          description: step.description ?? null,
+          durationType: "DISTANCE",
+          durationValue: Math.round(step.distanceMeters * 100) / 100,
+          durationValueType: "METER",
+          targetType: "PACE",
+          targetValue: null,
+          targetValueLow: step.speedLow,
+          targetValueHigh: step.speedHigh,
+          targetValueType: null,
+        })),
+      },
+    ],
+  };
 }
 
 function redirect(location) {
@@ -438,8 +524,85 @@ export function createApp(deps) {
     return json(200, { connected: false });
   }
 
+  async function sendWorkout(event) {
+    const clerkUserId = await requireUser(event);
+    let body;
+    try {
+      body = JSON.parse(readBody(event));
+    } catch {
+      return json(400, { error: "invalid_json" });
+    }
+    const input = validateWorkoutInput(body);
+    if (!input) return json(400, { error: "invalid_workout" });
+
+    const item = await store.get(`user#${clerkUserId}`);
+    if (!item) return json(409, { error: "not_connected" });
+    if (Array.isArray(item.permissions) && !item.permissions.includes("WORKOUT_IMPORT")) {
+      return json(403, { error: "permission_missing" });
+    }
+
+    let accessToken;
+    try {
+      accessToken = await getValidAccessToken(clerkUserId);
+    } catch (err) {
+      if (err?.code === "REFRESH_EXPIRED" || err?.status === 400 || err?.status === 401) {
+        return json(409, { error: "reconnect_required" });
+      }
+      logger.error("garmin: could not get access token for workout:", err?.message);
+      return json(502, { error: "garmin_unavailable" });
+    }
+    if (!accessToken) return json(409, { error: "not_connected" });
+
+    let res;
+    try {
+      res = await doFetch(GARMIN_WORKOUT_URL, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify(buildGarminWorkout(input)),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+    } catch (err) {
+      logger.error("garmin: workout request failed:", err?.message);
+      return json(502, { error: "garmin_unavailable" });
+    }
+
+    if (res.status === 200 || res.status === 204) {
+      let workoutId = null;
+      try {
+        const text = await res.text();
+        const created = text.trim() ? JSON.parse(text) : null;
+        const id = created?.workoutId;
+        if (typeof id === "number" && Number.isFinite(id)) workoutId = id;
+        else if (typeof id === "string" && /^\d+$/.test(id)) workoutId = Number(id);
+      } catch {
+        workoutId = null;
+      }
+      return json(200, { workoutId });
+    }
+    if (res.status === 401) return json(409, { error: "reconnect_required" });
+    if (res.status === 412) return json(403, { error: "permission_missing" });
+    if (res.status === 429) return json(429, { error: "rate_limited" });
+    if (res.status === 400) {
+      let detail = "";
+      try {
+        detail = (await res.text()).slice(0, 500);
+      } catch {
+        detail = "";
+      }
+      logger.error("garmin: workout rejected", res.status, detail);
+      return json(502, { error: "garmin_rejected" });
+    }
+    logger.error("garmin: workout request returned", res.status);
+    return json(502, { error: "garmin_unavailable" });
+  }
+
   const routes = {
     "/api/garmin/start": { POST: start },
+    "/api/garmin/workouts": { POST: sendWorkout },
     "/api/garmin/callback": { GET: callback },
     "/api/garmin/status": { GET: status },
     "/api/garmin/connection": { DELETE: disconnect },

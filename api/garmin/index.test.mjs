@@ -1,6 +1,15 @@
 import { generateKeyPairSync, createSign } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { createApp, generateVerifier, normalizeReturnTo, permissionList, pkceChallenge, safeEqual } from "./index.mjs";
+import {
+  buildGarminWorkout,
+  createApp,
+  generateVerifier,
+  normalizeReturnTo,
+  permissionList,
+  pkceChallenge,
+  safeEqual,
+  validateWorkoutInput,
+} from "./index.mjs";
 
 const ENV = {
   TABLE_NAME: "t",
@@ -337,5 +346,319 @@ describe("permissionList", () => {
     expect(permissionList(["WORKOUT_IMPORT"])).toEqual(["WORKOUT_IMPORT"]);
     expect(permissionList(null)).toEqual([]);
     expect(permissionList({})).toEqual([]);
+  });
+});
+
+const WORKOUT_URL = "https://apis.garmin.com/workoutportal/workout/v2";
+
+function goodWorkout(extra = {}) {
+  return {
+    name: "  Tempo 5K  ",
+    description: "Steady effort",
+    steps: [
+      { distanceMeters: 1000, speedLow: 3.2, speedHigh: 3.4, description: "Warm up" },
+      { distanceMeters: 4000.456, speedLow: 3.9, speedHigh: 4.1 },
+    ],
+    ...extra,
+  };
+}
+
+function goodStep(extra = {}) {
+  return { distanceMeters: 1000, speedLow: 3, speedHigh: 3.5, ...extra };
+}
+
+describe("validateWorkoutInput", () => {
+  it("accepts and cleans a good workout", () => {
+    expect(validateWorkoutInput(goodWorkout())).toEqual({
+      name: "Tempo 5K",
+      description: "Steady effort",
+      steps: [
+        { distanceMeters: 1000, speedLow: 3.2, speedHigh: 3.4, description: "Warm up" },
+        { distanceMeters: 4000.456, speedLow: 3.9, speedHigh: 4.1, description: null },
+      ],
+    });
+  });
+
+  it("treats missing descriptions as null and truncates long text", () => {
+    const out = validateWorkoutInput({
+      name: "n".repeat(150),
+      description: "d".repeat(2000),
+      steps: [goodStep({ description: "s".repeat(600) })],
+    });
+    expect(out.name).toHaveLength(100);
+    expect(out.description).toHaveLength(1024);
+    expect(out.steps[0].description).toHaveLength(512);
+    expect(validateWorkoutInput({ name: "x", steps: [goodStep()] }).description).toBeNull();
+    expect(validateWorkoutInput({ name: "x", description: null, steps: [goodStep()] }).description).toBeNull();
+  });
+
+  it("accepts boundary values and equal low/high speeds", () => {
+    expect(validateWorkoutInput({ name: "x", steps: [{ distanceMeters: 1, speedLow: 0.5, speedHigh: 0.5 }] })).not.toBeNull();
+    expect(validateWorkoutInput({ name: "x", steps: [{ distanceMeters: 100000, speedLow: 12, speedHigh: 12 }] })).not.toBeNull();
+    expect(validateWorkoutInput({ name: "x", steps: Array.from({ length: 100 }, () => goodStep()) })).not.toBeNull();
+  });
+
+  it("rejects bad top-level values", () => {
+    for (const body of [null, undefined, "x", 5, [], true]) expect(validateWorkoutInput(body)).toBeNull();
+    expect(validateWorkoutInput(goodWorkout({ name: undefined }))).toBeNull();
+    expect(validateWorkoutInput(goodWorkout({ name: "   " }))).toBeNull();
+    expect(validateWorkoutInput(goodWorkout({ name: 7 }))).toBeNull();
+    expect(validateWorkoutInput(goodWorkout({ description: 7 }))).toBeNull();
+    expect(validateWorkoutInput(goodWorkout({ description: {} }))).toBeNull();
+    expect(validateWorkoutInput(goodWorkout({ steps: undefined }))).toBeNull();
+    expect(validateWorkoutInput(goodWorkout({ steps: {} }))).toBeNull();
+    expect(validateWorkoutInput(goodWorkout({ steps: [] }))).toBeNull();
+    expect(validateWorkoutInput(goodWorkout({ steps: Array.from({ length: 101 }, () => goodStep()) }))).toBeNull();
+  });
+
+  it("rejects bad steps", () => {
+    const bad = [
+      null,
+      "step",
+      [1000, 3, 4],
+      goodStep({ distanceMeters: "1000" }),
+      goodStep({ distanceMeters: 0.5 }),
+      goodStep({ distanceMeters: 100001 }),
+      goodStep({ distanceMeters: NaN }),
+      goodStep({ distanceMeters: Infinity }),
+      goodStep({ distanceMeters: undefined }),
+      goodStep({ speedLow: "3" }),
+      goodStep({ speedHigh: null }),
+      goodStep({ speedLow: 0.4 }),
+      goodStep({ speedHigh: 12.1 }),
+      goodStep({ speedLow: 4, speedHigh: 3 }),
+      goodStep({ description: 5 }),
+    ];
+    for (const step of bad) expect(validateWorkoutInput({ name: "x", steps: [goodStep(), step] })).toBeNull();
+  });
+});
+
+describe("buildGarminWorkout", () => {
+  it("builds a running workout with ordered distance steps and pace targets", () => {
+    const payload = buildGarminWorkout(validateWorkoutInput(goodWorkout()));
+    expect(payload).not.toHaveProperty("workoutId");
+    expect(payload).not.toHaveProperty("ownerId");
+    expect(payload).toMatchObject({
+      workoutName: "Tempo 5K",
+      description: "Steady effort",
+      sport: "RUNNING",
+      workoutProvider: "DPACER",
+      workoutSourceId: "DPACER",
+      isSessionTransitionEnabled: false,
+      poolLength: null,
+      poolLengthUnit: null,
+    });
+    expect(payload.segments).toHaveLength(1);
+    const [segment] = payload.segments;
+    expect(segment).toMatchObject({ segmentOrder: 1, sport: "RUNNING", poolLength: null, poolLengthUnit: null });
+    expect(segment.steps).toEqual([
+      {
+        type: "WorkoutStep",
+        stepOrder: 1,
+        intensity: "ACTIVE",
+        description: "Warm up",
+        durationType: "DISTANCE",
+        durationValue: 1000,
+        durationValueType: "METER",
+        targetType: "PACE",
+        targetValue: null,
+        targetValueLow: 3.2,
+        targetValueHigh: 3.4,
+        targetValueType: null,
+      },
+      {
+        type: "WorkoutStep",
+        stepOrder: 2,
+        intensity: "ACTIVE",
+        description: null,
+        durationType: "DISTANCE",
+        durationValue: 4000.46,
+        durationValueType: "METER",
+        targetType: "PACE",
+        targetValue: null,
+        targetValueLow: 3.9,
+        targetValueHigh: 4.1,
+        targetValueType: null,
+      },
+    ]);
+  });
+
+  it("uses null for a missing workout description", () => {
+    expect(buildGarminWorkout({ name: "x", steps: [goodStep()] }).description).toBeNull();
+  });
+});
+
+describe("POST /api/garmin/workouts", () => {
+  const auth = () => ({ authorization: `Bearer ${signJwt(goodClaims())}` });
+  const post = (app, body) =>
+    app.handler(
+      event("POST", "/api/garmin/workouts", {
+        headers: auth(),
+        body: typeof body === "string" ? body : JSON.stringify(body),
+      }),
+    );
+  const connect = (store, extra = {}) =>
+    store.items.set("user#user_123", {
+      pk: "user#user_123",
+      garminUserId: "g-1",
+      accessToken: "AT1",
+      accessTokenExpiresAt: NOW_SEC + 5000,
+      refreshToken: "RT1",
+      refreshTokenExpiresAt: NOW_SEC + 100000,
+      permissions: ["ACTIVITY_EXPORT", "WORKOUT_IMPORT"],
+      ...extra,
+    });
+  const workoutCalls = (fetch) => fetch.mock.calls.filter(([url]) => String(url) === WORKOUT_URL);
+
+  it("sends the workout to Garmin and returns its id", async () => {
+    const calls = [];
+    const garmin = (url, init) => {
+      calls.push({ url, init });
+      return jsonResponse({ workoutId: 98765, ownerId: 1 });
+    };
+    const { app, store } = makeApp({ garmin });
+    connect(store);
+    const res = await post(app, goodWorkout());
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual({ workoutId: 98765 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(WORKOUT_URL);
+    expect(calls[0].init.method).toBe("POST");
+    expect(calls[0].init.headers.authorization).toBe("Bearer AT1");
+    expect(calls[0].init.headers["content-type"]).toBe("application/json");
+    expect(calls[0].init.headers.accept).toBe("application/json");
+    expect(calls[0].init.signal).toBeInstanceOf(AbortSignal);
+    expect(JSON.parse(calls[0].init.body)).toEqual(buildGarminWorkout(validateWorkoutInput(goodWorkout())));
+    expect(res.body).not.toContain("AT1");
+  });
+
+  it("returns a null id when Garmin answers 204 with no body", async () => {
+    const { app, store } = makeApp({ garmin: () => new Response(null, { status: 204 }) });
+    connect(store);
+    const res = await post(app, goodWorkout());
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual({ workoutId: null });
+  });
+
+  it("requires a signed-in user", async () => {
+    const { app, fetch } = makeApp();
+    const res = await app.handler(event("POST", "/api/garmin/workouts", { body: JSON.stringify(goodWorkout()) }));
+    expect(res.statusCode).toBe(401);
+    expect(workoutCalls(fetch)).toHaveLength(0);
+  });
+
+  it("rejects other methods with 405", async () => {
+    const { app } = makeApp();
+    const res = await app.handler(event("GET", "/api/garmin/workouts", { headers: auth() }));
+    expect(res.statusCode).toBe(405);
+    expect(res.headers.allow).toBe("POST");
+  });
+
+  it("returns 400 for bad JSON and invalid workouts", async () => {
+    const { app, store, fetch } = makeApp();
+    connect(store);
+    const badJson = await post(app, "{nope");
+    expect(badJson.statusCode).toBe(400);
+    expect(JSON.parse(badJson.body)).toEqual({ error: "invalid_json" });
+    const empty = await post(app, "");
+    expect(JSON.parse(empty.body)).toEqual({ error: "invalid_json" });
+    const invalid = await post(app, goodWorkout({ steps: [] }));
+    expect(invalid.statusCode).toBe(400);
+    expect(JSON.parse(invalid.body)).toEqual({ error: "invalid_workout" });
+    expect(JSON.parse((await post(app, "[]")).body)).toEqual({ error: "invalid_workout" });
+    expect(workoutCalls(fetch)).toHaveLength(0);
+  });
+
+  it("returns 409 not_connected when the user has no Garmin connection", async () => {
+    const { app, fetch } = makeApp();
+    const res = await post(app, goodWorkout());
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.body)).toEqual({ error: "not_connected" });
+    expect(workoutCalls(fetch)).toHaveLength(0);
+  });
+
+  it("returns 403 without calling Garmin when WORKOUT_IMPORT is not granted", async () => {
+    const { app, store, fetch } = makeApp();
+    connect(store, { permissions: ["ACTIVITY_EXPORT"] });
+    const res = await post(app, goodWorkout());
+    expect(res.statusCode).toBe(403);
+    expect(JSON.parse(res.body)).toEqual({ error: "permission_missing" });
+    expect(workoutCalls(fetch)).toHaveLength(0);
+  });
+
+  it("tries Garmin when no permissions list is stored", async () => {
+    const { app, store } = makeApp({ garmin: () => jsonResponse({ workoutId: 1 }) });
+    connect(store, { permissions: undefined });
+    expect((await post(app, goodWorkout())).statusCode).toBe(200);
+  });
+
+  it("returns 409 reconnect_required when the refresh token has expired", async () => {
+    const { app, store, fetch } = makeApp();
+    connect(store, { accessTokenExpiresAt: NOW_SEC - 1, refreshTokenExpiresAt: NOW_SEC - 1 });
+    const res = await post(app, goodWorkout());
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse(res.body)).toEqual({ error: "reconnect_required" });
+    expect(workoutCalls(fetch)).toHaveLength(0);
+  });
+
+  it("refreshes an expired access token before sending", async () => {
+    const calls = [];
+    const garmin = (url, init) => {
+      calls.push({ url, init });
+      if (url.endsWith("/oauth/token")) {
+        return jsonResponse({ access_token: "AT2", refresh_token: "RT2", expires_in: 86400 });
+      }
+      if (url === WORKOUT_URL) return jsonResponse({ workoutId: 5 });
+      return jsonResponse({}, 500);
+    };
+    const { app, store } = makeApp({ garmin });
+    connect(store, { accessTokenExpiresAt: NOW_SEC + 100 });
+    const res = await post(app, goodWorkout());
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toEqual({ workoutId: 5 });
+    expect(calls.map((c) => c.url)).toEqual(["https://connectapi.garmin.com/di-oauth2-service/oauth/token", WORKOUT_URL]);
+    expect(new URLSearchParams(calls[0].init.body).get("refresh_token")).toBe("RT1");
+    expect(calls[1].init.headers.authorization).toBe("Bearer AT2");
+    expect(store.items.get("user#user_123")).toMatchObject({ accessToken: "AT2", refreshToken: "RT2" });
+  });
+
+  it.each([
+    [401, 409, "reconnect_required"],
+    [412, 403, "permission_missing"],
+    [429, 429, "rate_limited"],
+    [400, 502, "garmin_rejected"],
+    [500, 502, "garmin_unavailable"],
+    [503, 502, "garmin_unavailable"],
+  ])("maps Garmin %i to %i %s", async (garminStatus, status, error) => {
+    const { app, store } = makeApp({ garmin: () => jsonResponse({ message: "nope" }, garminStatus) });
+    connect(store);
+    const res = await post(app, goodWorkout());
+    expect(res.statusCode).toBe(status);
+    expect(JSON.parse(res.body)).toEqual({ error });
+  });
+
+  it("logs Garmin's 400 reply, capped at 500 characters, without the token", async () => {
+    const longBody = "x".repeat(800);
+    const { app, store, logger } = makeApp({ garmin: () => new Response(longBody, { status: 400 }) });
+    connect(store);
+    const res = await post(app, goodWorkout());
+    expect(res.statusCode).toBe(502);
+    const logged = logger.error.mock.calls.find((args) => args.includes(400));
+    expect(logged).toBeDefined();
+    expect(logged).toContain("x".repeat(500));
+    expect(logged.join(" ")).not.toContain("x".repeat(501));
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain("AT1");
+  });
+
+  it("returns 502 garmin_unavailable when the request fails", async () => {
+    const { app, store } = makeApp({
+      garmin: () => {
+        throw new TypeError("fetch failed");
+      },
+    });
+    connect(store);
+    const res = await post(app, goodWorkout());
+    expect(res.statusCode).toBe(502);
+    expect(JSON.parse(res.body)).toEqual({ error: "garmin_unavailable" });
   });
 });

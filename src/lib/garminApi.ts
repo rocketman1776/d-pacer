@@ -10,13 +10,50 @@ export type GarminStatus =
  */
 export type GarminErrorKind = "unauthorized" | "unavailable" | "server" | "network";
 
+/** The backend's own error code from a JSON {"error": ...} body, when it sent one. */
+export type GarminErrorCode =
+  | "invalid_workout"
+  | "invalid_json"
+  | "permission_missing"
+  | "not_connected"
+  | "reconnect_required"
+  | "rate_limited"
+  | "garmin_rejected"
+  | "garmin_unavailable";
+
+const ERROR_CODES: readonly string[] = [
+  "invalid_workout",
+  "invalid_json",
+  "permission_missing",
+  "not_connected",
+  "reconnect_required",
+  "rate_limited",
+  "garmin_rejected",
+  "garmin_unavailable",
+];
+
 export class GarminApiError extends Error {
   kind: GarminErrorKind;
-  constructor(kind: GarminErrorKind, message: string) {
+  code?: GarminErrorCode;
+  constructor(kind: GarminErrorKind, message: string, code?: GarminErrorCode) {
     super(message);
     this.name = "GarminApiError";
     this.kind = kind;
+    this.code = code;
   }
+}
+
+async function errorCode(response: Response): Promise<GarminErrorCode | undefined> {
+  if (!(response.headers.get("content-type") ?? "").includes("application/json")) return undefined;
+  try {
+    const body: unknown = await response.json();
+    if (isRecord(body) && typeof body.error === "string" && ERROR_CODES.includes(body.error)) {
+      return body.error as GarminErrorCode;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -40,7 +77,9 @@ async function request(path: string, token: string | null, init: RequestInit, fe
   if (response.status === 404 || response.status === 405) {
     throw new GarminApiError("unavailable", "Garmin is not available here.");
   }
-  if (!response.ok) throw new GarminApiError("server", "Garmin is not responding right now. Try again.");
+  if (!response.ok) {
+    throw new GarminApiError("server", "Garmin is not responding right now. Try again.", await errorCode(response));
+  }
 
   const type = response.headers.get("content-type") ?? "";
   if (!type.includes("application/json")) throw new GarminApiError("unavailable", "Garmin is not available here.");
@@ -87,6 +126,41 @@ export async function startGarminConnect(
 export async function disconnectGarmin(token: string | null, fetchImpl: FetchLike = fetch): Promise<GarminStatus> {
   const body = await request("/connection", token, { method: "DELETE" }, fetchImpl);
   return isRecord(body) && typeof body.connected === "boolean" ? parseGarminStatus(body) : { connected: false };
+}
+
+export interface GarminWorkoutRequest {
+  name: string;
+  description?: string;
+  steps: { distanceMeters: number; speedLow: number; speedHigh: number; description?: string }[];
+}
+
+/** Sends a workout to the user's Garmin Connect account. Resolves to Garmin's workout id when it gives one. */
+export async function sendGarminWorkout(
+  token: string | null,
+  payload: GarminWorkoutRequest,
+  fetchImpl: FetchLike = fetch,
+): Promise<number | null> {
+  const body = await request("/workouts", token, { method: "POST", body: JSON.stringify(payload) }, fetchImpl);
+  if (!isRecord(body)) throw new GarminApiError("server", "Garmin sent an unexpected answer. Try again.");
+  return typeof body.workoutId === "number" ? body.workoutId : null;
+}
+
+/** A short message for a failed send, by backend error code. */
+export function sendWorkoutErrorMessage(error: unknown): string {
+  const code = error instanceof GarminApiError ? error.code : undefined;
+  switch (code) {
+    case "permission_missing":
+      return "Allow workout import for DPACER in Garmin Connect, then try again.";
+    case "reconnect_required":
+    case "not_connected":
+      return "Reconnect Garmin, then try again.";
+    case "rate_limited":
+      return "Garmin is busy. Try again in a minute.";
+    case "garmin_rejected":
+      return "Garmin did not accept this workout.";
+    default:
+      return "Could not reach Garmin. Try again.";
+  }
 }
 
 export type GarminReturn = "connected" | "error";

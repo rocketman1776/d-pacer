@@ -206,7 +206,7 @@ label{display:block;font-size:12px;font-weight:700;text-transform:uppercase;lett
 input{width:76px;padding:11px 10px;border:1px solid #b9d2ea;border-radius:10px;font:inherit;font-size:18px;color:#031e4d}
 .result{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 .result div{background:#4c94ff;border-radius:14px;padding:14px;color:#031e4d}
-.result span{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;opacity:.75}
+.result span{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 .result strong{font-size:28px}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:9px 8px;text-align:left;border-bottom:1px solid #dbe6f1}

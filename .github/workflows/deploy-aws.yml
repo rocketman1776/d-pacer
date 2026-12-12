@@ -52,4 +52,4 @@ jobs:
         run: |
           aws cloudfront create-invalidation \
             --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
-            --paths /index.html /beta/* /privacy/* /terms/* /recap/*
+            --paths /index.html /beta/* /privacy/* /terms/* /recap/* /5k-pace-calculator/* /10k-pace-calculator/* /half-marathon-pace-calculator/* /marathon-pace-calculator/* /sitemap.xml /robots.txt /seo-calc.js

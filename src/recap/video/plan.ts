@@ -2,12 +2,17 @@ import type { Slide } from "../slides"
 import { mapDurationMs } from "./renderFrames"
 
 export const FPS = 30
+/** Map rides are drawn at half the video's rate, each picture shown twice, to save rendering time. */
+export const MAP_FPS = 15
 /** Hold for a normal slide, and for a distance slide's numbers. */
 export const SLIDE_SECONDS = 3.2
 /** The top 5 opener is a half second shorter. */
 export const INTRO_SECONDS = SLIDE_SECONDS - 0.5
-/** Instagram Stories cut at 60 seconds, so a saved video never runs longer. */
-export const MAX_SECONDS = 60
+/**
+ * Instagram Stories cut at 60 seconds. Stay a second under, so players that round up
+ * (59.6 s shows as 1:00) still show the video as under a minute.
+ */
+export const MAX_SECONDS = 59
 /** Slides are never trimmed below this to fit the limit. */
 const MIN_SLIDE_SECONDS = 1.5
 /** The map is held this long after it settles. */

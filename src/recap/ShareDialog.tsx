@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import type { RouteMapData } from "./routeMap"
 import type { Slide } from "./slides"
 import { canEncodeMp4, encodeMp4 } from "./video/encodeMp4"
-import { buildPlan, FPS, locateFrame, OUT_H, OUT_W } from "./video/plan"
+import { buildPlan, FPS, locateFrame, MAP_FPS, OUT_H, OUT_W } from "./video/plan"
 import { createSlideRenderer, mapDurationMs } from "./video/renderFrames"
 
 type Props = {
@@ -22,6 +22,33 @@ type Stage =
 
 const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError"
 
+/** Ask the browser to keep the screen on. Never throws: no API, a denied request or a hidden page all give null. */
+async function requestScreenLock(): Promise<WakeLockSentinel | null> {
+  try {
+    if (typeof navigator === "undefined" || !("wakeLock" in navigator) || !navigator.wakeLock) return null
+    if (document.visibilityState !== "visible") return null
+    return await navigator.wakeLock.request("screen")
+  } catch {
+    return null
+  }
+}
+
+/** "about 35 s left" under 90 seconds, "about 2 min left" above. */
+function formatTimeLeft(seconds: number): string {
+  if (seconds < 5) return "almost done"
+  if (seconds < 90) {
+    const rounded = seconds < 20 ? Math.round(seconds) : Math.round(seconds / 5) * 5
+    return `about ${rounded} s left`
+  }
+  return `about ${Math.max(2, Math.round(seconds / 60))} min left`
+}
+
+/** Wait this long, or for this share of the frames, before the first time-left guess. */
+const ETA_MIN_MS = 2000
+const ETA_MIN_SHARE = 0.05
+/** Update the time-left text at most this often. */
+const ETA_EVERY_MS = 500
+
 /** Share slide last, in the list as the year summary. */
 function labelFor(slide: Slide): string {
   return slide.view.kind === "share" ? "Year summary" : slide.kicker
@@ -34,6 +61,68 @@ export default function ShareDialog({ slides, mapData, year, onClose, onShareTex
   const dialogRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   const urlRef = useRef<string | null>(null)
+  const [timeLeft, setTimeLeft] = useState<string | null>(null)
+  // Rendering bookkeeping lives in refs so the progress callback and the visibility listener see current values.
+  const renderingRef = useRef(false)
+  const wakeRef = useRef<WakeLockSentinel | null>(null)
+  const timingRef = useRef({ start: 0, hiddenAt: 0, hiddenMs: 0, lastShown: 0, smoothed: -1 })
+
+  const acquireWakeLock = async () => {
+    if (!renderingRef.current) return
+    if (wakeRef.current && !wakeRef.current.released) return
+    const sentinel = await requestScreenLock()
+    if (!sentinel) return
+    if (!renderingRef.current || (wakeRef.current && !wakeRef.current.released)) {
+      sentinel.release().catch(() => {})
+      return
+    }
+    wakeRef.current = sentinel
+  }
+  const releaseWakeLock = () => {
+    const sentinel = wakeRef.current
+    wakeRef.current = null
+    if (sentinel && !sentinel.released) sentinel.release().catch(() => {})
+  }
+  const acquireRef = useRef(acquireWakeLock)
+  acquireRef.current = acquireWakeLock
+  const releaseRef = useRef(releaseWakeLock)
+  releaseRef.current = releaseWakeLock
+
+  // The browser drops the wake lock when the page is hidden; take it again on return while still rendering.
+  // Time spent hidden is left out of the time-left estimate, since drawing stalls while the page is hidden.
+  useEffect(() => {
+    const onVisibility = () => {
+      const timing = timingRef.current
+      if (document.visibilityState === "hidden") {
+        if (renderingRef.current) timing.hiddenAt = performance.now()
+        return
+      }
+      if (timing.hiddenAt) {
+        timing.hiddenMs += performance.now() - timing.hiddenAt
+        timing.hiddenAt = 0
+      }
+      if (renderingRef.current) void acquireRef.current()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility)
+      renderingRef.current = false
+      releaseRef.current()
+    }
+  }, [])
+
+  const trackProgress = (done: number, total: number) => {
+    const timing = timingRef.current
+    const now = performance.now()
+    if (now - timing.lastShown < ETA_EVERY_MS) return
+    const elapsed = now - timing.start - timing.hiddenMs - (timing.hiddenAt ? now - timing.hiddenAt : 0)
+    if (done <= 0 || done >= total) return
+    if (elapsed < ETA_MIN_MS && done / total < ETA_MIN_SHARE) return
+    const raw = ((elapsed / done) * (total - done)) / 1000
+    timing.smoothed = timing.smoothed < 0 ? raw : timing.smoothed * 0.7 + raw * 0.3
+    timing.lastShown = now
+    setTimeLeft(formatTimeLeft(timing.smoothed))
+  }
 
   const ordered = useMemo(() => {
     const rest = slides.filter((s) => s.view.kind !== "share")
@@ -152,8 +241,12 @@ export default function ShareDialog({ slides, mapData, year, onClose, onShareTex
     const controller = new AbortController()
     abortRef.current = controller
     setStage({ name: "rendering", percent: 0 })
+    setTimeLeft(null)
+    timingRef.current = { start: performance.now(), hiddenAt: 0, hiddenMs: 0, lastShown: 0, smoothed: -1 }
+    renderingRef.current = true
+    void acquireWakeLock()
     const renderer = createSlideRenderer({ slides, mapData })
-    let cacheKey = -1
+    let cacheKey = ""
     let cache: HTMLCanvasElement | null = null
     try {
       const blob = await encodeMp4({
@@ -162,29 +255,35 @@ export default function ShareDialog({ slides, mapData, year, onClose, onShareTex
         fps: FPS,
         totalFrames: plan.totalFrames,
         signal: controller.signal,
-        onProgress: (done) =>
+        onProgress: (done) => {
           setStage({
             name: "rendering",
             percent: Math.min(99, Math.floor((done / plan.totalFrames) * 100)),
-          }),
+          })
+          trackProgress(done, plan.totalFrames)
+        },
         drawFrame: async (index, ctx) => {
           const { clip, clipIndex, frameInClip } = locateFrame(plan, index)
+          // A static slide is drawn once and repeated. A map ride is drawn at MAP_FPS, each picture
+          // repeated to fill the video's frame rate; the hold at the end is one picture.
+          let key = `slide:${clipIndex}`
+          let mapMs: number | undefined
           if (clip.kind === "map") {
             const miles = slides[clip.slideIndex].mapMiles ?? 0
-            const mapMs = Math.min((frameInClip * 1000) / FPS, mapDurationMs(miles))
-            await renderer.draw(clip.slideIndex, ctx, { mapMs })
-            return
+            const step = Math.max(1, Math.round(FPS / MAP_FPS))
+            const shown = Math.floor(frameInClip / step) * step
+            mapMs = Math.min((shown * 1000) / FPS, mapDurationMs(miles))
+            key = `map:${clipIndex}:${mapMs}`
           }
-          // A static slide is rasterized once, then blitted for the rest of its frames.
-          if (cacheKey !== clipIndex || !cache) {
-            const canvas = document.createElement("canvas")
+          if (cacheKey !== key || !cache) {
+            const canvas = cache ?? document.createElement("canvas")
             canvas.width = ctx.canvas.width
             canvas.height = ctx.canvas.height
             const cacheCtx = canvas.getContext("2d")
             if (!cacheCtx) throw new Error("Could not draw the slide.")
-            await renderer.draw(clip.slideIndex, cacheCtx)
+            await renderer.draw(clip.slideIndex, cacheCtx, mapMs == null ? undefined : { mapMs })
             cache = canvas
-            cacheKey = clipIndex
+            cacheKey = key
           }
           ctx.drawImage(cache, 0, 0)
         },
@@ -201,6 +300,9 @@ export default function ShareDialog({ slides, mapData, year, onClose, onShareTex
             "Something went wrong while making the video. Try fewer slides, or turn off the map road trips.",
         })
     } finally {
+      renderingRef.current = false
+      releaseWakeLock()
+      setTimeLeft(null)
       renderer.dispose()
       cache = null
       abortRef.current = null
@@ -278,7 +380,6 @@ export default function ShareDialog({ slides, mapData, year, onClose, onShareTex
             ) : null}
             <p className="rs-share-meta">
               About {Math.round(plan.seconds)} seconds · 1080 x 1920 MP4 · Instagram Story size
-              {plan.seconds > 60 ? ". Instagram splits Stories longer than 60 seconds into parts, so pick fewer slides for one clip." : null}
             </p>
             {stage.name === "unsupported" ? (
               <div className="rs-share-msg" role="alert">
@@ -317,11 +418,19 @@ export default function ShareDialog({ slides, mapData, year, onClose, onShareTex
 
         {stage.name === "rendering" ? (
           <>
-            <p className="rs-share-meta" role="status" aria-live="polite">
-              Rendering {stage.percent}%
+            <p className="rs-share-meta">
+              <span role="status" aria-live="polite">
+                Rendering {stage.percent}%
+              </span>
+              {timeLeft ? <span className="rs-share-eta"> · {timeLeft}</span> : null}
             </p>
-            <progress className="rs-share-bar" max={100} value={stage.percent} />
-            <p className="rs-share-meta">Keep this tab open until it finishes.</p>
+            <progress
+              className="rs-share-bar"
+              max={100}
+              value={stage.percent}
+              aria-label="Rendering progress"
+            />
+            <p className="rs-share-meta">Keep this tab open and your screen on until it finishes.</p>
             <div className="rs-share-actions">
               <button type="button" onClick={() => abortRef.current?.abort()}>
                 Cancel

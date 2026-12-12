@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { GOAL_PAGES, PAGES, SITE, calcScript, renderGoalPage, renderPage, renderRobots, renderSitemap } from "./scripts/seo-pages.mjs";
+import { GOAL_PAGES, PAGES, SITE, calcScript, renderGoalPage, renderPage, renderRobots, renderSitemap, setLogos, themeScript } from "./scripts/seo-pages.mjs";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
@@ -61,6 +62,15 @@ function seoPages(): Plugin {
     apply: "build",
     generateBundle() {
       if ((process.env.BASE_PATH || "/") !== "/") return;
+      // Use the app's own logos so the static pages match the planner in light and dark mode.
+      const logoUrl = (file: string) => {
+        const source = readFileSync(path.join(projectRoot, "src/assets", file));
+        const hash = createHash("sha256").update(source).digest("hex").slice(0, 8);
+        const fileName = `assets/seo-${file.replace(".webp", "")}-${hash}.webp`;
+        this.emitFile({ type: "asset", fileName, source });
+        return `/${fileName}`;
+      };
+      setLogos({ light: logoUrl("dpacer-logo.webp"), dark: logoUrl("dpacer-logo-dark.webp") });
       for (const page of PAGES) {
         this.emitFile({ type: "asset", fileName: `${page.slug}/index.html`, source: renderPage(page) });
       }
@@ -68,6 +78,7 @@ function seoPages(): Plugin {
         this.emitFile({ type: "asset", fileName: `${goal.slug}/index.html`, source: renderGoalPage(goal) });
       }
       this.emitFile({ type: "asset", fileName: "seo-calc.js", source: calcScript });
+      this.emitFile({ type: "asset", fileName: "seo-theme.js", source: themeScript });
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: renderSitemap() });
       this.emitFile({ type: "asset", fileName: "robots.txt", source: renderRobots() });
     },

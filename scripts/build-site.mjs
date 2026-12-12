@@ -80,8 +80,12 @@ function buildSha(sha, { outDir, basePath }) {
 
   const dir = mkdtempSync(join(tmpdir(), "dpacer-build-"));
   try {
-    const archive = spawnSync("git", ["archive", sha], { cwd: root, encoding: "buffer" });
-    if (archive.status !== 0) process.exit(archive.status ?? 1);
+    // spawnSync caps output at 1 MiB by default, which the repo archive has outgrown.
+    const archive = spawnSync("git", ["archive", sha], { cwd: root, encoding: "buffer", maxBuffer: 256 * 1024 * 1024 });
+    if (archive.status !== 0) {
+      console.error(`git archive ${sha} failed:`, archive.error?.message ?? archive.stderr?.toString());
+      process.exit(archive.status ?? 1);
+    }
     const extract = spawnSync("tar", ["-x", "-C", dir], { input: archive.stdout });
     if (extract.status !== 0) process.exit(extract.status ?? 1);
     const install = spawnSync("pnpm", ["install", "--frozen-lockfile"], { cwd: dir, stdio: "inherit" });

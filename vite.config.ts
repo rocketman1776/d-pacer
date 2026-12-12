@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { PAGES, SITE, calcScript, renderPage, renderRobots, renderSitemap } from "./scripts/seo-pages.mjs";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
@@ -53,9 +54,43 @@ function legalPageFiles(): Plugin {
   };
 }
 
+/** Static race-distance pages, sitemap, and robots.txt. Only the live build at / gets them. */
+function seoPages(): Plugin {
+  return {
+    name: "seo-pages",
+    apply: "build",
+    generateBundle() {
+      if ((process.env.BASE_PATH || "/") !== "/") return;
+      for (const page of PAGES) {
+        this.emitFile({ type: "asset", fileName: `${page.slug}/index.html`, source: renderPage(page) });
+      }
+      this.emitFile({ type: "asset", fileName: "seo-calc.js", source: calcScript });
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: renderSitemap() });
+      this.emitFile({ type: "asset", fileName: "robots.txt", source: renderRobots() });
+    },
+  };
+}
+
+/** The live app is canonical at the site root; the beta copy must stay out of search results. */
+function channelSeoMeta(): Plugin {
+  return {
+    name: "channel-seo-meta",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        const beta = (process.env.BASE_PATH || "/") === "/beta/";
+        const tag = beta
+          ? `    <meta name="robots" content="noindex, nofollow" />`
+          : `    <link rel="canonical" href="${SITE}/" />`;
+        return html.replace("</head>", `${tag}\n  </head>`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
-  plugins: [betaCspMeta(), legalPageFiles(), react(), tailwindcss()],
+  plugins: [betaCspMeta(), channelSeoMeta(), seoPages(), legalPageFiles(), react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(projectRoot, "src"),

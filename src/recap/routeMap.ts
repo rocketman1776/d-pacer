@@ -202,11 +202,38 @@ export function driveCamera(place: RoutePlace, view: View): Camera {
   return centered(scale, (x0 + x1) / 2, (y0 + y1) / 2, view)
 }
 
+type Frame = { x0: number; y0: number; x1: number; y1: number }
+
+/** The lower 48, coast to coast and border to border, in map units. */
+const LOWER_48: Frame = { x0: 150, y0: 378, x1: 900, y1: 866 }
+
+/** The map's Canadian border line, crossed on the drive north from Seattle. */
+const BORDER_Y = 386
+
+/** Road miles from New York to the Canadian border. */
+export const CANADA_MILES = (() => {
+  for (let i = 1; i < ROUTE.length; i++) {
+    const a = ROUTE[i - 1]
+    const b = ROUTE[i]
+    if (a.y >= BORDER_Y && b.y < BORDER_Y) return a.mi + ((a.y - BORDER_Y) / (a.y - b.y)) * (b.mi - a.mi)
+  }
+  return ROUTE_MILES
+})()
+
+function frameCamera(frame: Frame, view: View): Camera {
+  const height = view.bottom - view.top
+  const scale = Math.min(view.width / (frame.x1 - frame.x0), height / (frame.y1 - frame.y0))
+  return centered(scale, (frame.x0 + frame.x1) / 2, (frame.y0 + frame.y1) / 2, view)
+}
+
 /** The whole trip on screen. */
 export function fullCamera(view: View): Camera {
-  const height = view.bottom - view.top
-  const scale = Math.min(view.width / (FULL.x1 - FULL.x0), height / (FULL.y1 - FULL.y0))
-  return centered(scale, (FULL.x0 + FULL.x1) / 2, (FULL.y0 + FULL.y1) / 2, view)
+  return frameCamera(FULL, view)
+}
+
+/** Where the map settles once the dot arrives: the lower 48, unless the miles reach Canada. */
+export function endCamera(miles: number, view: View): Camera {
+  return miles >= CANADA_MILES ? fullCamera(view) : frameCamera(LOWER_48, view)
 }
 
 /**

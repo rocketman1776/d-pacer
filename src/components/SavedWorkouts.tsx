@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import GarminHowTo from "./GarminHowTo";
 import { DownloadIcon, GearIcon } from "./icons";
 import { downloadWorkoutFit } from "../lib/downloadFit";
+import { GarminApiError, sendGarminWorkout, sendWorkoutErrorMessage } from "../lib/garminApi";
+import { useGarminLink } from "../lib/garminLink";
 import { deleteWorkout, renameWorkout, savedRunPreview, type SavedWorkout } from "../lib/workouts";
+
+type SendState = { kind: "sending" } | { kind: "sent" } | { kind: "error"; message: string };
 
 export default function SavedWorkouts({
   workouts,
@@ -10,12 +14,15 @@ export default function SavedWorkouts({
   onOpen,
   onEdit,
   onUpdate,
+  garmin,
 }: {
   workouts: SavedWorkout[];
   activeId: string;
   onOpen: (workout: SavedWorkout) => void;
   onEdit: (workout: SavedWorkout) => void;
   onUpdate: (workouts: SavedWorkout[]) => Promise<void>;
+  /** Account-level Garmin control, shown under the list when Clerk is on. */
+  garmin?: ReactNode;
 }) {
   const [editingId, setEditingId] = useState("");
   const [draft, setDraft] = useState("");
@@ -24,6 +31,9 @@ export default function SavedWorkouts({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [status, setStatus] = useState("");
+  const [sends, setSends] = useState<Record<string, SendState>>({});
+  const garminLink = useGarminLink();
+  const canSend = Boolean(garminLink?.connected);
 
   useEffect(() => {
     if (!menuId) return;
@@ -56,6 +66,32 @@ export default function SavedWorkouts({
     }
   };
 
+  const sendToGarmin = async (workout: SavedWorkout) => {
+    if (!garminLink) return;
+    setMenuId("");
+    setNotice("");
+    setStatus("");
+    const setSend = (state: SendState) => setSends((current) => ({ ...current, [workout.id]: state }));
+    setSend({ kind: "sending" });
+    let payload;
+    try {
+      const { garminWorkoutPayload } = await import("../lib/garminWorkout");
+      payload = garminWorkoutPayload(workout.name, workout.state);
+    } catch (error) {
+      setSend({ kind: "error", message: error instanceof Error ? error.message : "Could not build this workout." });
+      return;
+    }
+    try {
+      await sendGarminWorkout(await garminLink.getToken(), payload);
+      setSend({ kind: "sent" });
+    } catch (error) {
+      if (error instanceof GarminApiError && (error.code === "not_connected" || error.code === "reconnect_required")) {
+        garminLink.setConnected(false);
+      }
+      setSend({ kind: "error", message: sendWorkoutErrorMessage(error) });
+    }
+  };
+
   const update = async (next: SavedWorkout[]) => {
     setBusy(true);
     setNotice("");
@@ -82,6 +118,7 @@ export default function SavedWorkouts({
             const confirming = confirmDeleteId === workout.id;
             const menuOpen = menuId === workout.id;
             const preview = savedRunPreview(workout.state);
+            const send = sends[workout.id];
             return (
               <article
                 className={[workout.id === activeId ? "active" : "", menuOpen ? "menu-open" : ""].filter(Boolean).join(" ")}
@@ -165,6 +202,17 @@ export default function SavedWorkouts({
                       >
                         <DownloadIcon />
                       </button>
+                      {canSend && (
+                        <button
+                          aria-label={`Send ${workout.name} to Garmin`}
+                          className="saved-run-send"
+                          disabled={send?.kind === "sending"}
+                          onClick={() => void sendToGarmin(workout)}
+                          type="button"
+                        >
+                          {send?.kind === "sending" ? "Sending…" : "Send to Garmin"}
+                        </button>
+                      )}
                       <button
                         aria-expanded={menuOpen}
                         aria-label={`Options for ${workout.name}`}
@@ -179,6 +227,14 @@ export default function SavedWorkouts({
                         <GearIcon />
                       </button>
                     </div>
+                    {send && send.kind !== "sending" && (
+                      <p
+                        aria-live="polite"
+                        className={send.kind === "error" ? "saved-run-send-status saved-run-send-error" : "saved-run-send-status"}
+                      >
+                        {send.kind === "sent" ? "Sent to Garmin. Sync your watch to load it." : send.message}
+                      </p>
+                    )}
                     {menuOpen && (
                       <div className="saved-run-actions">
                         <button
@@ -225,6 +281,7 @@ export default function SavedWorkouts({
         </div>
       )}
       {workouts.length > 0 && <GarminHowTo />}
+      {garmin}
       {status && (
         <p aria-live="polite" className="saved-run-status">
           {status}

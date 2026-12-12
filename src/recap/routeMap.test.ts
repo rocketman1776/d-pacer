@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
   ANCHORS,
+  CANADA_MILES,
   ROUTE,
   ROUTE_MILES,
   driveCamera,
   driveMs,
+  endCamera,
   fullCamera,
   highwayStarts,
   locate,
@@ -191,6 +193,53 @@ describe("camera", () => {
       for (let step = 0; step <= 10; step++) {
         expect(onScreen(place, zoomOutCamera(from, fullCamera(view), step / 10, place))).toBe(true)
       }
+    }
+  })
+})
+
+describe("endCamera", () => {
+  const view = { width: 504, top: 229, bottom: 719 }
+  const lower48 = () => endCamera(1000, view)
+  const offBy = (point: { x: number; y: number }, cam: { scale: number; tx: number; ty: number }) => {
+    const x = point.x * cam.scale + cam.tx
+    const y = point.y * cam.scale + cam.ty
+    return {
+      left: Math.max(0, -x),
+      right: Math.max(0, x - view.width),
+      above: Math.max(0, view.top - y),
+      below: Math.max(0, y - view.bottom),
+    }
+  }
+
+  it("puts the Canadian border between Seattle and Vancouver", () => {
+    expect(CANADA_MILES).toBeGreaterThan(mileOf("Seattle"))
+    expect(CANADA_MILES).toBeLessThan(mileOf("Vancouver"))
+  })
+
+  it("stays on the lower 48 short of Canada and shows the whole trip once the miles reach it", () => {
+    const whole = fullCamera(view)
+    for (const miles of [1000, 4700]) expect(endCamera(miles, view).scale).toBeGreaterThan(whole.scale)
+    for (const miles of [CANADA_MILES + 1, 6000, 20000]) expect(endCamera(miles, view)).toEqual(whole)
+  })
+
+  it("fits every town up to Seattle on the lower-48 map", () => {
+    const cam = lower48()
+    const seattle = ROUTE.findIndex((town) => town.name === "Seattle")
+    for (const town of ROUTE.slice(0, seattle + 1)) {
+      expect({ town: town.name, ...offBy(town, cam) }).toEqual({
+        town: town.name,
+        left: 0,
+        right: 0,
+        above: 0,
+        below: 0,
+      })
+    }
+  })
+
+  it("keeps the dot's end spot on the lower-48 map", () => {
+    const cam = lower48()
+    for (const miles of [100, 2000, 4700]) {
+      expect({ miles, ...offBy(locate(miles), cam) }).toEqual({ miles, left: 0, right: 0, above: 0, below: 0 })
     }
   })
 })

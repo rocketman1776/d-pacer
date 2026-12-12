@@ -60,6 +60,20 @@ export function fitFileName(name: string) {
   return `${slug || "run"}.fit`;
 }
 
+export function stepName(step: WorkoutStep, unit: Unit) {
+  return `${formatDistance(step.startUnits)}-${formatDistance(step.endUnits)} ${unit}`;
+}
+
+export function stepNotes(step: WorkoutStep, unit: Unit, isLast: boolean) {
+  return `${formatTime(step.pace)}/${unit}, ${isLast ? "finish" : "through"} ${formatTime(step.elapsed)}`;
+}
+
+export function workoutDescription(state: PlanState, plan: Split[]) {
+  const strategy =
+    state.planMode === "manual" ? "Custom splits" : STRATEGIES.find((item) => item.id === state.strategy)!.name;
+  return `${strategy} · finish ${formatTime(plan.at(-1)!.elapsed)}`;
+}
+
 /** Garmin structured workout: one distance step per pace, each with a speed target. */
 export function workoutFitFile(name: string, state: PlanState, createdAt = new Date()) {
   const { plan } = planFor(state);
@@ -72,9 +86,6 @@ export function workoutFitFile(name: string, state: PlanState, createdAt = new D
 
   const unit = state.unit;
   const meters = UNIT_METERS[unit];
-  const strategy =
-    state.planMode === "manual" ? "Custom splits" : STRATEGIES.find((item) => item.id === state.strategy)!.name;
-  const finish = plan.at(-1)!.elapsed;
   const serial = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
 
   const encoder = new Encoder();
@@ -87,7 +98,7 @@ export function workoutFitFile(name: string, state: PlanState, createdAt = new D
   };
   const workout: WorkoutMesg = {
     wktName: name.trim().slice(0, MAX_NAME_LENGTH) || "dpacer run",
-    wktDescription: `${strategy} · finish ${formatTime(finish)}`,
+    wktDescription: workoutDescription(state, plan),
     sport: "running",
     subSport: "generic",
     numValidSteps: steps.length,
@@ -99,8 +110,8 @@ export function workoutFitFile(name: string, state: PlanState, createdAt = new D
     const { low, high } = speedRange(step.pace, unit);
     const workoutStep: WorkoutStepMesg = {
       messageIndex: index,
-      wktStepName: `${formatDistance(step.startUnits)}-${formatDistance(step.endUnits)} ${unit}`,
-      notes: `${formatTime(step.pace)}/${unit}, ${isLast ? "finish" : "through"} ${formatTime(step.elapsed)}`,
+      wktStepName: stepName(step, unit),
+      notes: stepNotes(step, unit, isLast),
       intensity: "active",
       durationType: "distance",
       durationValue: Math.round((step.endUnits - step.startUnits) * meters * 100),

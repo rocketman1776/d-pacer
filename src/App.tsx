@@ -1,11 +1,13 @@
 import { Show, SignInButton, SignUpButton, UserButton, useUser } from "@clerk/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import dpacerLogo from "./assets/dpacer-logo.webp";
 import dpacerLogoDark from "./assets/dpacer-logo-dark.webp";
 import DistanceSection from "./components/DistanceSection";
 import GoalSection from "./components/GoalSection";
 import { MoonIcon, SunIcon } from "./components/icons";
 import PaceBand from "./components/PaceBand";
+import GarminConnect from "./components/GarminConnect";
+import GarminLinkProvider from "./components/GarminLinkProvider";
 import ForbiddenPage, { isForbiddenPath } from "./components/ForbiddenPage";
 import NotFoundPage, { isPlannerPath } from "./components/NotFoundPage";
 import PrivacyPage, { isPrivacyPath } from "./components/PrivacyPage";
@@ -62,12 +64,15 @@ function Planner({
   signedOut = !signedIn,
   savedWorkouts = [],
   onPersist,
+  garmin,
 }: {
   signedIn?: boolean;
   /** False while Clerk is still loading, so signed-in users don't see the guest actions flash. */
   signedOut?: boolean;
   savedWorkouts?: SavedWorkout[];
   onPersist?: (workouts: SavedWorkout[]) => Promise<void>;
+  /** Garmin account control; only ClerkPlanner passes it, since it needs Clerk's useAuth. */
+  garmin?: ReactNode;
 }) {
   const [{ state: initial, fromLink }] = useState(initialState);
   const [state, setState] = useState(initial);
@@ -420,6 +425,7 @@ function Planner({
         {signedIn && (
           <SavedWorkouts
             activeId={activeWorkoutId}
+            garmin={garmin}
             onEdit={editWorkout}
             onOpen={openWorkout}
             onUpdate={async (next) => {
@@ -477,12 +483,15 @@ function ClerkPlanner() {
   };
 
   return (
-    <Planner
-      onPersist={isSignedIn ? persist : undefined}
-      savedWorkouts={savedWorkouts}
-      signedIn={Boolean(isLoaded && isSignedIn)}
-      signedOut={isLoaded && !isSignedIn}
-    />
+    <GarminLinkProvider>
+      <Planner
+        garmin={isLoaded && isSignedIn ? <GarminConnect /> : undefined}
+        onPersist={isSignedIn ? persist : undefined}
+        savedWorkouts={savedWorkouts}
+        signedIn={Boolean(isLoaded && isSignedIn)}
+        signedOut={isLoaded && !isSignedIn}
+      />
+    </GarminLinkProvider>
   );
 }
 

@@ -215,9 +215,9 @@ export default function SlideView({
         <>
           <p className="rs-kicker">How you slept</p>
           <h1 className="rs-sleep-num">
-            {view.hours} <small>hrs</small>
+            {view.hours} <small>Hours</small>
           </h1>
-          <p className="rs-sleep-sub">total time slept this year</p>
+          <p className="rs-sleep-sub">Total Time Slept This Year</p>
           <SleepTile
             title="Average sleep"
             score={view.avgScore ?? "–"}
@@ -227,7 +227,7 @@ export default function SlideView({
           />
           {view.best && <SleepTile {...view.best} />}
           {view.worst && <SleepTile {...view.worst} />}
-          <p className="rs-line rs-foot">{slide.line}</p>
+          <p className="rs-line rs-foot">You slept {slide.line}</p>
         </>
       )}
       {view.kind === "heart" && (
@@ -302,7 +302,7 @@ export default function SlideView({
             ))}
           </div>
           <button type="button" className="rs-sharebtn" onClick={onShare}>
-            Share to story
+            Save as video
           </button>
         </>
       )}
@@ -356,12 +356,12 @@ function SleepTile({
         {rest.length ? <b>{rest.join(" ")}</b> : null}
       </p>
       <div className="rs-sleeprow">
-        <span><b>{score}</b>Sleep score</span>
         <span><b>{bed}</b>Bedtime</span>
         <span><b>{wake}</b>Wake-up</span>
+        <span><b>{score}</b>Sleep score</span>
       </div>
       <p className="rs-sleeptotal">
-        total time slept <b>{duration}</b>
+        Total Time Slept <b>{duration}</b>
       </p>
     </div>
   )

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import {
   ANCHORS,
   driveCamera,
-  fullCamera,
+  endCamera,
   highwayStarts,
   locate,
   pathData,
@@ -15,10 +15,10 @@ import {
 
 const WIDTH = 504
 const HEIGHT = 896
-/** The band of the phone the map frames, between the highway sign and the odometer. */
-const VIEW = { width: WIDTH, top: 168, bottom: 676 }
-/** The pull-back to the whole map starts only once the dot has arrived. */
-const ZOOM_MS = 1500
+/** The band of the phone the map frames, between the odometer and the highway sign. */
+const VIEW = { width: WIDTH, top: 229, bottom: 719 }
+/** The pull-back starts only once the dot has arrived. */
+export const ZOOM_MS = 1500
 
 function easeInOut(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
@@ -31,22 +31,27 @@ function formatMiles(value: number): string {
 /**
  * Before a distance slide: a road trip from New York down I-95, across to San Diego,
  * and up to Anchorage (then back) for the slide's miles. The camera keeps the trail framed
- * while the dot drives, then pulls back to the whole map once it arrives and stays there
+ * while the dot drives, then pulls back once it arrives (to the lower 48, or the whole map once the miles reach Canada) and stays there
  * until the person taps on to the slide. It ends at the same town the slide names.
  */
 export default function MapIntro({
   data,
   miles,
   kicker,
+  timeMs,
 }: {
   data: RouteMapData
   miles: number
   kicker: string
+  /** When set, the map is frozen at this many ms into the ride and nothing animates (for video frames). */
+  timeMs?: number
 }) {
-  const [progress, setProgress] = useState(0)
-  const [zoom, setZoom] = useState(0)
+  const [liveProgress, setProgress] = useState(0)
+  const [liveZoom, setZoom] = useState(0)
+  const fixed = timeMs !== undefined
 
   useEffect(() => {
+    if (fixed) return
     const DRIVE_MS = driveMs(miles)
     let frame = 0
     const start = performance.now()
@@ -59,7 +64,15 @@ export default function MapIntro({
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [miles])
+  }, [miles, fixed])
+
+  const driveTime = driveMs(miles)
+  const progress = fixed
+    ? easeInOut(Math.min(1, Math.max(0, timeMs) / driveTime))
+    : liveProgress
+  const zoom = fixed
+    ? Math.min(1, Math.max(0, (timeMs - driveTime) / ZOOM_MS))
+    : liveZoom
 
   const legs = useMemo(() => highwayStarts(), [])
   const routeLine = useMemo(() => pathData(ROUTE.map((stop) => [stop.x, stop.y])), [])
@@ -69,7 +82,7 @@ export default function MapIntro({
   const settled = zoom >= 1
   const place = locate(Math.max(0.01, miles * progress))
   const driving = driveCamera(place, VIEW)
-  const cam = zoom > 0 ? zoomOutCamera(driving, fullCamera(VIEW), zoom, place) : driving
+  const cam = zoom > 0 ? zoomOutCamera(driving, endCamera(miles, VIEW), zoom, place) : driving
   const s = cam.scale
   const screen = (x: number, y: number) => ({ left: x * s + cam.tx, top: y * s + cam.ty })
 

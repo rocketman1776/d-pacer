@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { buildSlides } from "./slides"
-import { buildRecap } from "./stats"
+import { buildRecap, streakMonthName } from "./stats"
 import { sampleExport, sampleRecap } from "./sample"
 import type { Activity, ExportData } from "./types"
 
@@ -224,5 +224,22 @@ describe("buildRecap", () => {
       sleeps: [],
     })
     expect(recap?.steps?.elevationFeet).toBeCloseTo(100, 4)
+  })
+})
+
+describe("streakMonthName", () => {
+  it("picks the month holding most of the streak", () => {
+    expect(streakMonthName("2026-03-28", "2026-04-20")).toBe("April")
+    expect(streakMonthName("2026-01-25", "2026-02-02")).toBe("January")
+  })
+
+  it("lets the earlier month win a tie and handles a single day or no streak", () => {
+    expect(streakMonthName("2026-05-29", "2026-06-03")).toBe("May")
+    expect(streakMonthName("2026-07-04", "2026-07-04")).toBe("July")
+    expect(streakMonthName("", "")).toBe("")
+  })
+
+  it("counts days across a year end", () => {
+    expect(streakMonthName("2026-12-20", "2027-01-05")).toBe("December")
   })
 })

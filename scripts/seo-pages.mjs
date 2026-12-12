@@ -358,6 +358,7 @@ ${jsonLd}
 <h2>Frequently asked questions</h2>
 ${faqHtml}
 
+${goalLinks(page)}
 <h2>More pace calculators</h2>
 <div class="links">${otherLinks}</div>
 </main>
@@ -383,9 +384,172 @@ document.getElementById("plan").href=link+t}
 [h,m,s].forEach(function(e){e.addEventListener("input",go)})})();
 `;
 
+// ---- Goal-time pages: one page per popular finish time ------------------------------
+
+/** [distance id, slug, spoken label, goal in seconds] */
+const GOAL_LIST = [
+  ["marathon", "3-hour-marathon-pace", "3 hour", 10800],
+  ["marathon", "3-30-marathon-pace", "3:30", 12600],
+  ["marathon", "4-hour-marathon-pace", "4 hour", 14400],
+  ["marathon", "4-30-marathon-pace", "4:30", 16200],
+  ["marathon", "5-hour-marathon-pace", "5 hour", 18000],
+  ["half", "1-30-half-marathon-pace", "1:30", 5400],
+  ["half", "1-45-half-marathon-pace", "1:45", 6300],
+  ["half", "2-hour-half-marathon-pace", "2 hour", 7200],
+  ["10k", "40-minute-10k-pace", "40 minute", 2400],
+  ["10k", "45-minute-10k-pace", "45 minute", 2700],
+  ["10k", "50-minute-10k-pace", "50 minute", 3000],
+  ["10k", "60-minute-10k-pace", "1 hour", 3600],
+  ["5k", "20-minute-5k-pace", "20 minute", 1200],
+  ["5k", "25-minute-5k-pace", "25 minute", 1500],
+  ["5k", "30-minute-5k-pace", "30 minute", 1800],
+];
+
+export const GOAL_PAGES = GOAL_LIST.map(([distance, slug, label, seconds]) => {
+  const race = PAGES.find((p) => p.id === distance);
+  const lowerName = distance === "half" || distance === "marathon" ? race.name.toLowerCase() : race.name;
+  return { slug, label, seconds, race, raceName: lowerName, goalName: `${label} ${lowerName}` };
+});
+
+function goalLinks(page) {
+  const goals = GOAL_PAGES.filter((g) => g.race.id === page.id);
+  if (!goals.length) return "";
+  const links = goals.map((g) => `<a href="/${g.slug}/">${esc(g.goalName)} pace</a>`).join("");
+  return `<h2>Popular ${esc(page.name)} goal times</h2>\n<div class="links">${links}</div>`;
+}
+
+export function renderGoalPage(goal) {
+  const { race, seconds, goalName, raceName } = goal;
+  const url = `${SITE}/${goal.slug}/`;
+  const miles = race.meters / MILE;
+  const km = race.meters / 1000;
+  const perMile = seconds / miles;
+  const perKm = seconds / km;
+  const mph = 3600 / perMile;
+  const kmh = 3600 / perKm;
+  const finish = fmt(seconds);
+  const title = `${goalName} pace: ${fmt(perMile)} per mile (${fmt(perKm)} per km) | DPACER`
+    .replace(/^./, (c) => c.toUpperCase());
+  const description = `To run a ${goalName} (${finish}) you need ${fmt(perMile)} per mile or ${fmt(perKm)} per km. See mile and km splits, training paces and a race strategy.`;
+  const h1 = `${goalName} pace`.replace(/^./, (c) => c.toUpperCase());
+
+  const mileRows = [];
+  for (let m = 1; m <= Math.floor(miles); m++) {
+    mileRows.push(`<tr><td class="num">Mile ${m}</td><td class="num">${fmt(perMile * m)}</td></tr>`);
+  }
+  mileRows.push(`<tr><td class="num">Finish (${miles.toFixed(2)} mi)</td><td class="num">${finish}</td></tr>`);
+  const kmStep = km > 12 ? 5 : 1;
+  const kmRows = [];
+  for (let k = kmStep; k < km; k += kmStep) {
+    kmRows.push(`<tr><td class="num">${k} km</td><td class="num">${fmt(perKm * k)}</td></tr>`);
+  }
+  kmRows.push(`<tr><td class="num">Finish (${km.toFixed(2)} km)</td><td class="num">${finish}</td></tr>`);
+
+  const trainingRows = race.training
+    .map(([name, low, high, note]) => {
+      const range = low === high ? fmt(perMile * low) : paceRange(perMile * low, perMile * high);
+      return `<tr><td>${esc(name)}</td><td class="num">${range} /mi</td><td>${esc(note)}</td></tr>`;
+    })
+    .join("");
+
+  const faq = [
+    [`What pace do I need for a ${goalName}?`, `A ${goalName} (${finish}) is ${fmt(perMile)} per mile, or ${fmt(perKm)} per kilometer.`],
+    [`How fast is ${goalName} pace in mph or km/h?`, `${fmt(perMile)} per mile is ${mph.toFixed(2)} mph, or ${kmh.toFixed(2)} km/h.`],
+    [`Should I run even splits for a ${goalName}?`, `Even or slightly negative splits are the safest. Starting at ${fmt(perMile + 5)} per mile and finishing at ${fmt(perMile - 5)} per mile gets you to the same finish time with less risk of fading.`],
+  ];
+  const faqHtml = faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("");
+
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}/` },
+        { "@type": "ListItem", position: 2, name: `${race.name} pace calculator`, item: `${SITE}/${race.slug}/` },
+        { "@type": "ListItem", position: 3, name: `${goalName} pace`, item: url },
+      ],
+    },
+  ]
+    .map((data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`)
+    .join("\n");
+
+  const siblings = GOAL_PAGES.filter((g) => g.race.id === race.id && g.slug !== goal.slug)
+    .map((g) => `<a href="/${g.slug}/">${esc(g.goalName)} pace</a>`)
+    .join("");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}" />
+<link rel="canonical" href="${url}" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="DPACER" />
+<meta property="og:title" content="${esc(title)}" />
+<meta property="og:description" content="${esc(description)}" />
+<meta property="og:url" content="${url}" />
+<meta property="og:image" content="${SITE}/dpacer-logo.png" />
+<meta name="twitter:card" content="summary" />
+<link rel="icon" href="/dpacer-logo.png" />
+<style>${css}</style>
+${jsonLd}
+</head>
+<body>
+<div class="wrap">
+<header>
+<a href="/"><img src="/dpacer-logo.png" alt="DPACER" /></a>
+<nav class="top"><a href="/">Race planner</a><a href="/recap/">Yearly recap</a></nav>
+</header>
+<main>
+<h1>${esc(h1)}</h1>
+<p>To run a ${esc(raceName)} in ${finish}, hold ${fmt(perMile)} per mile (${fmt(perKm)} per kilometer) from start to finish. That is ${mph.toFixed(2)} mph, or ${kmh.toFixed(2)} km/h.</p>
+<section class="card">
+<div class="result">
+<div><span>Pace per mile</span><strong>${fmt(perMile)}</strong></div>
+<div><span>Pace per km</span><strong>${fmt(perKm)}</strong></div>
+</div>
+<p style="margin-top:16px"><a class="cta" href="${plannerLink(race, seconds)}">Build a mile-by-mile ${esc(goalName)} race plan</a></p>
+</section>
+
+<h2>${esc(goalName)} mile splits</h2>
+<p>Elapsed time at each mile when you run an even ${fmt(perMile)} per mile.</p>
+<div class="card"><table><thead><tr><th>Mile</th><th>Elapsed time</th></tr></thead><tbody>${mileRows.join("")}</tbody></table></div>
+
+<h2>${esc(goalName)} kilometer splits</h2>
+<div class="card"><table><thead><tr><th>Distance</th><th>Elapsed time</th></tr></thead><tbody>${kmRows.join("")}</tbody></table></div>
+
+<h2>Training paces for a ${esc(goalName)}</h2>
+<p>Paces are set relative to your goal pace of ${fmt(perMile)} per mile. Treat them as a guide and adjust for heat, hills and how you feel.</p>
+<div class="card"><table><thead><tr><th>Run type</th><th>Pace</th><th>Purpose</th></tr></thead><tbody>${trainingRows}</tbody></table></div>
+
+<h2>Race strategy</h2>
+<p>${esc(race.strategyTip)}</p>
+<p>An even plan is ${fmt(perMile)} per mile. A negative split could be ${fmt(perMile + 5)} per mile for the first half and ${fmt(perMile - 5)} for the second. DPACER can build the full plan, with even, negative, positive or progression pacing, and send it to your Garmin watch.</p>
+<p><a class="cta" href="${plannerLink(race, seconds)}">Open the DPACER race planner</a></p>
+
+<h2>Frequently asked questions</h2>
+${faqHtml}
+
+<h2>More ${esc(race.name)} goal times</h2>
+<div class="links"><a href="/${race.slug}/">${esc(race.name)} pace calculator</a>${siblings}</div>
+</main>
+<footer><a href="/">DPACER</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>
+</div>
+</body>
+</html>
+`;
+}
+
 export function renderSitemap() {
   const today = new Date().toISOString().slice(0, 10);
-  const urls = ["/", ...PAGES.map((p) => `/${p.slug}/`), "/recap/"];
+  const urls = ["/", ...PAGES.map((p) => `/${p.slug}/`), ...GOAL_PAGES.map((g) => `/${g.slug}/`), "/recap/"];
   const body = urls
     .map((u) => `  <url><loc>${SITE}${u}</loc><lastmod>${today}</lastmod></url>`)
     .join("\n");

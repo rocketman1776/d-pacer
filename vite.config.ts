@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { PAGES, SITE, calcScript, renderPage, renderRobots, renderSitemap } from "./scripts/seo-pages.mjs";
+import { GOAL_PAGES, PAGES, SITE, calcScript, renderGoalPage, renderPage, renderRobots, renderSitemap } from "./scripts/seo-pages.mjs";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
@@ -63,6 +63,9 @@ function seoPages(): Plugin {
       if ((process.env.BASE_PATH || "/") !== "/") return;
       for (const page of PAGES) {
         this.emitFile({ type: "asset", fileName: `${page.slug}/index.html`, source: renderPage(page) });
+      }
+      for (const goal of GOAL_PAGES) {
+        this.emitFile({ type: "asset", fileName: `${goal.slug}/index.html`, source: renderGoalPage(goal) });
       }
       this.emitFile({ type: "asset", fileName: "seo-calc.js", source: calcScript });
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: renderSitemap() });

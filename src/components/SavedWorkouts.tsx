@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import GarminHowTo from "./GarminHowTo";
-import { DownloadIcon, GearIcon } from "./icons";
-import { downloadWorkoutFit } from "../lib/downloadFit";
+import { GearIcon } from "./icons";
 import { GarminApiError, sendGarminWorkout, sendWorkoutErrorMessage } from "../lib/garminApi";
 import { useGarminLink } from "../lib/garminLink";
 import { deleteWorkout, renameWorkout, savedRunPreview, type SavedWorkout } from "../lib/workouts";
@@ -53,18 +52,6 @@ export default function SavedWorkouts({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [menuId]);
-
-  const downloadFit = async (workout: SavedWorkout) => {
-    setMenuId("");
-    setNotice("");
-    setStatus("");
-    try {
-      const fileName = await downloadWorkoutFit(workout.name, workout.state);
-      setStatus(`Downloaded ${fileName}.`);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not create the .fit file.");
-    }
-  };
 
   const sendToGarmin = async (workout: SavedWorkout) => {
     if (!garminLink) return;
@@ -193,14 +180,6 @@ export default function SavedWorkouts({
                         <span className="saved-run-meta">
                           {preview.distance} · {preview.averagePace} · {preview.totalTime}
                         </span>
-                      </button>
-                      <button
-                        aria-label={`Download .fit for ${workout.name}`}
-                        className="saved-run-icon"
-                        onClick={() => void downloadFit(workout)}
-                        type="button"
-                      >
-                        <DownloadIcon />
                       </button>
                       {canSend && (
                         <button

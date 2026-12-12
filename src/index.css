@@ -1131,16 +1131,6 @@ input::-webkit-inner-spin-button { appearance: none; }
   margin: 10px 0 0;
 }
 
-.plan-section .garmin-howto {
-  margin: 12px 0 0;
-  color: #a5bbcd;
-}
-.plan-section .garmin-howto strong { color: #fff; }
-.app-shell:not(.dark) .plan-section .garmin-howto { color: #fff; }
-.app-shell:not(.dark) .plan-section .garmin-howto strong { color: #031e4d; }
-.dark .plan-section .garmin-howto { color: #a3b3c2; }
-.dark .plan-section .garmin-howto strong { color: #e6e6e6; }
-
 .save-form {
   display: grid;
   grid-column: 1 / -1;

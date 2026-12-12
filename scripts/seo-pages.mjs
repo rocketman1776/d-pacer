@@ -5,6 +5,21 @@
 export const SITE = "https://dpacer.app";
 const MILE = 1609.344;
 
+/** Same logo files the app uses; the build swaps in hashed URLs via setLogos. */
+let LOGOS = { light: "/dpacer-logo.png", dark: "/dpacer-logo.png" };
+export function setLogos(logos) {
+  LOGOS = logos;
+}
+
+const SUN = '<svg class="sun" aria-hidden="true" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/></svg>';
+const MOON = '<svg class="moon" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/></svg>';
+
+const headerHtml = () => `<header>
+<a class="logo-link" href="/" aria-label="DPACER"><img class="logo logo-light" src="${LOGOS.light}" alt="DPACER" width="180" height="51" /><img class="logo logo-dark" src="${LOGOS.dark}" alt="" width="180" height="51" /></a>
+<nav class="top"><a href="/">Race planner</a><a href="/recap/">Yearly recap</a><button id="theme" class="theme-button" type="button" aria-label="Switch to dark mode">${MOON}${SUN}</button></nav>
+</header>`;
+
+
 const fmt = (seconds) => {
   const s = Math.round(seconds);
   const h = Math.floor(s / 3600);
@@ -173,8 +188,15 @@ const css = `
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;color:#031e4d;background:#e9f0f7;line-height:1.55}
 .wrap{max-width:760px;margin:0 auto;padding:20px 20px 56px;background:#f8fafc;min-height:100vh;box-shadow:0 0 70px rgba(20,51,79,.13)}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
-header img{height:40px;width:auto;display:block}
-nav.top a{margin-left:14px;color:#031e4d;font-weight:650;font-size:14px;text-decoration:none}
+.logo-link{display:block;width:180px;max-width:50%;line-height:0}
+.logo{display:block;width:100%;height:auto}
+.logo-dark{display:none}
+nav.top{display:flex;align-items:center}
+nav.top a{margin-left:14px;white-space:nowrap;color:#031e4d;font-weight:650;font-size:14px;text-decoration:none}
+.theme-button{display:grid;place-items:center;width:42px;height:42px;margin-left:14px;border:1px solid #dce5ed;border-radius:14px;background:#fff;color:#031e4d;cursor:pointer}
+.theme-button svg{width:20px;height:20px}
+.theme-button .sun{display:none}
+@media (max-width:520px){nav.top a{display:none}.theme-button{margin-left:0}}
 h1{font-size:clamp(28px,6vw,40px);line-height:1.1;margin:0 0 12px;letter-spacing:-.02em}
 h2{font-size:22px;margin:36px 0 10px}
 p{margin:0 0 14px}
@@ -184,7 +206,7 @@ label{display:block;font-size:12px;font-weight:700;text-transform:uppercase;lett
 input{width:76px;padding:11px 10px;border:1px solid #b9d2ea;border-radius:10px;font:inherit;font-size:18px;color:#031e4d}
 .result{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 .result div{background:#4c94ff;border-radius:14px;padding:14px;color:#031e4d}
-.result span{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;opacity:.75}
+.result span{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 .result strong{font-size:28px}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:9px 8px;text-align:left;border-bottom:1px solid #dbe6f1}
@@ -197,13 +219,21 @@ summary{font-weight:700;cursor:pointer}
 .links a{background:#fff;border:1px solid #b9d2ea;border-radius:999px;padding:8px 14px;color:#031e4d;font-weight:650;text-decoration:none;font-size:14px}
 footer{margin-top:40px;font-size:13px;color:#4a6788}
 footer a{color:#4a6788}
-@media (prefers-color-scheme:dark){
-body{background:#0b0f14;color:#e6eef7}.wrap{background:#101820}
-.card{background:#16212c}th,td,details{border-color:#25364a}th,label{color:#8fa9bf}
-input{background:#0b0f14;color:#e6eef7;border-color:#2a4059}
-.links a{background:#16212c;color:#e6eef7;border-color:#2a4059}nav.top a{color:#e6eef7}
-.cta{background:#4c94ff;color:#031e4d}footer,footer a{color:#8fa9bf}
-}
+html[data-theme=dark] body{background:#141414;color:#e6e6e6}
+html[data-theme=dark] .wrap{background:#181818;box-shadow:0 0 70px rgba(0,0,0,.35)}
+html[data-theme=dark] .card{background:#202020;box-shadow:none;border:1px solid #333}
+html[data-theme=dark] th,html[data-theme=dark] td,html[data-theme=dark] details{border-color:#333}
+html[data-theme=dark] th,html[data-theme=dark] label,html[data-theme=dark] footer,html[data-theme=dark] footer a{color:#a0a0a0}
+html[data-theme=dark] input{background:#141414;color:#e6e6e6;border-color:#333}
+html[data-theme=dark] .result div{background:#f75f20;color:#031e4d}
+html[data-theme=dark] .links a{background:#202020;color:#e6e6e6;border-color:#333}
+html[data-theme=dark] nav.top a{color:#e6e6e6}
+html[data-theme=dark] .cta{background:#f75f20;color:#031e4d}
+html[data-theme=dark] .logo-light{display:none}
+html[data-theme=dark] .logo-dark{display:block}
+html[data-theme=dark] .theme-button{border-color:#333;background:#242424;color:#f75f20}
+html[data-theme=dark] .theme-button .moon{display:none}
+html[data-theme=dark] .theme-button .sun{display:block}
 `;
 
 function plannerLink(page, seconds) {
@@ -299,15 +329,13 @@ export function renderPage(page) {
 <meta property="og:image" content="${SITE}/dpacer-logo.png" />
 <meta name="twitter:card" content="summary" />
 <link rel="icon" href="/dpacer-logo.png" />
+<script src="/seo-theme.js"></script>
 <style>${css}</style>
 ${jsonLd}
 </head>
 <body>
 <div class="wrap">
-<header>
-<a href="/"><img src="/dpacer-logo.png" alt="DPACER" /></a>
-<nav class="top"><a href="/">Race planner</a><a href="/recap/">Yearly recap</a></nav>
-</header>
+${headerHtml()}
 <main>
 <h1>${esc(page.h1)}</h1>
 <p>${esc(page.intro)}</p>
@@ -358,6 +386,7 @@ ${jsonLd}
 <h2>Frequently asked questions</h2>
 ${faqHtml}
 
+${goalLinks(page)}
 <h2>More pace calculators</h2>
 <div class="links">${otherLinks}</div>
 </main>
@@ -383,9 +412,179 @@ document.getElementById("plan").href=link+t}
 [h,m,s].forEach(function(e){e.addEventListener("input",go)})})();
 `;
 
+// ---- Goal-time pages: one page per popular finish time ------------------------------
+
+/** [distance id, slug, spoken label, goal in seconds] */
+const GOAL_LIST = [
+  ["marathon", "3-hour-marathon-pace", "3 hour", 10800],
+  ["marathon", "3-30-marathon-pace", "3:30", 12600],
+  ["marathon", "4-hour-marathon-pace", "4 hour", 14400],
+  ["marathon", "4-30-marathon-pace", "4:30", 16200],
+  ["marathon", "5-hour-marathon-pace", "5 hour", 18000],
+  ["half", "1-30-half-marathon-pace", "1:30", 5400],
+  ["half", "1-45-half-marathon-pace", "1:45", 6300],
+  ["half", "2-hour-half-marathon-pace", "2 hour", 7200],
+  ["10k", "40-minute-10k-pace", "40 minute", 2400],
+  ["10k", "45-minute-10k-pace", "45 minute", 2700],
+  ["10k", "50-minute-10k-pace", "50 minute", 3000],
+  ["10k", "60-minute-10k-pace", "1 hour", 3600],
+  ["5k", "20-minute-5k-pace", "20 minute", 1200],
+  ["5k", "25-minute-5k-pace", "25 minute", 1500],
+  ["5k", "30-minute-5k-pace", "30 minute", 1800],
+];
+
+export const GOAL_PAGES = GOAL_LIST.map(([distance, slug, label, seconds]) => {
+  const race = PAGES.find((p) => p.id === distance);
+  const lowerName = distance === "half" || distance === "marathon" ? race.name.toLowerCase() : race.name;
+  return { slug, label, seconds, race, raceName: lowerName, goalName: `${label} ${lowerName}` };
+});
+
+function goalLinks(page) {
+  const goals = GOAL_PAGES.filter((g) => g.race.id === page.id);
+  if (!goals.length) return "";
+  const links = goals.map((g) => `<a href="/${g.slug}/">${esc(g.goalName)} pace</a>`).join("");
+  return `<h2>Popular ${esc(page.name)} goal times</h2>\n<div class="links">${links}</div>`;
+}
+
+export function renderGoalPage(goal) {
+  const { race, seconds, goalName, raceName } = goal;
+  const url = `${SITE}/${goal.slug}/`;
+  const miles = race.meters / MILE;
+  const km = race.meters / 1000;
+  const perMile = seconds / miles;
+  const perKm = seconds / km;
+  const mph = 3600 / perMile;
+  const kmh = 3600 / perKm;
+  const finish = fmt(seconds);
+  const title = `${goalName} pace: ${fmt(perMile)} per mile (${fmt(perKm)} per km) | DPACER`
+    .replace(/^./, (c) => c.toUpperCase());
+  const description = `To run a ${goalName} (${finish}) you need ${fmt(perMile)} per mile or ${fmt(perKm)} per km. See mile and km splits, training paces and a race strategy.`;
+  const h1 = `${goalName} pace`.replace(/^./, (c) => c.toUpperCase());
+
+  const mileRows = [];
+  for (let m = 1; m <= Math.floor(miles); m++) {
+    mileRows.push(`<tr><td class="num">Mile ${m}</td><td class="num">${fmt(perMile * m)}</td></tr>`);
+  }
+  mileRows.push(`<tr><td class="num">Finish (${miles.toFixed(2)} mi)</td><td class="num">${finish}</td></tr>`);
+  const kmStep = km > 12 ? 5 : 1;
+  const kmRows = [];
+  for (let k = kmStep; k < km; k += kmStep) {
+    kmRows.push(`<tr><td class="num">${k} km</td><td class="num">${fmt(perKm * k)}</td></tr>`);
+  }
+  kmRows.push(`<tr><td class="num">Finish (${km.toFixed(2)} km)</td><td class="num">${finish}</td></tr>`);
+
+  const trainingRows = race.training
+    .map(([name, low, high, note]) => {
+      const range = low === high ? fmt(perMile * low) : paceRange(perMile * low, perMile * high);
+      return `<tr><td>${esc(name)}</td><td class="num">${range} /mi</td><td>${esc(note)}</td></tr>`;
+    })
+    .join("");
+
+  const faq = [
+    [`What pace do I need for a ${goalName}?`, `A ${goalName} (${finish}) is ${fmt(perMile)} per mile, or ${fmt(perKm)} per kilometer.`],
+    [`How fast is ${goalName} pace in mph or km/h?`, `${fmt(perMile)} per mile is ${mph.toFixed(2)} mph, or ${kmh.toFixed(2)} km/h.`],
+    [`Should I run even splits for a ${goalName}?`, `Even or slightly negative splits are the safest. Starting at ${fmt(perMile + 5)} per mile and finishing at ${fmt(perMile - 5)} per mile gets you to the same finish time with less risk of fading.`],
+  ];
+  const faqHtml = faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("");
+
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}/` },
+        { "@type": "ListItem", position: 2, name: `${race.name} pace calculator`, item: `${SITE}/${race.slug}/` },
+        { "@type": "ListItem", position: 3, name: `${goalName} pace`, item: url },
+      ],
+    },
+  ]
+    .map((data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`)
+    .join("\n");
+
+  const siblings = GOAL_PAGES.filter((g) => g.race.id === race.id && g.slug !== goal.slug)
+    .map((g) => `<a href="/${g.slug}/">${esc(g.goalName)} pace</a>`)
+    .join("");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}" />
+<link rel="canonical" href="${url}" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="DPACER" />
+<meta property="og:title" content="${esc(title)}" />
+<meta property="og:description" content="${esc(description)}" />
+<meta property="og:url" content="${url}" />
+<meta property="og:image" content="${SITE}/dpacer-logo.png" />
+<meta name="twitter:card" content="summary" />
+<link rel="icon" href="/dpacer-logo.png" />
+<script src="/seo-theme.js"></script>
+<style>${css}</style>
+${jsonLd}
+</head>
+<body>
+<div class="wrap">
+${headerHtml()}
+<main>
+<h1>${esc(h1)}</h1>
+<p>To run a ${esc(raceName)} in ${finish}, hold ${fmt(perMile)} per mile (${fmt(perKm)} per kilometer) from start to finish. That is ${mph.toFixed(2)} mph, or ${kmh.toFixed(2)} km/h.</p>
+<section class="card">
+<div class="result">
+<div><span>Pace per mile</span><strong>${fmt(perMile)}</strong></div>
+<div><span>Pace per km</span><strong>${fmt(perKm)}</strong></div>
+</div>
+<p style="margin-top:16px"><a class="cta" href="${plannerLink(race, seconds)}">Build a mile-by-mile ${esc(goalName)} race plan</a></p>
+</section>
+
+<h2>${esc(goalName)} mile splits</h2>
+<p>Elapsed time at each mile when you run an even ${fmt(perMile)} per mile.</p>
+<div class="card"><table><thead><tr><th>Mile</th><th>Elapsed time</th></tr></thead><tbody>${mileRows.join("")}</tbody></table></div>
+
+<h2>${esc(goalName)} kilometer splits</h2>
+<div class="card"><table><thead><tr><th>Distance</th><th>Elapsed time</th></tr></thead><tbody>${kmRows.join("")}</tbody></table></div>
+
+<h2>Training paces for a ${esc(goalName)}</h2>
+<p>Paces are set relative to your goal pace of ${fmt(perMile)} per mile. Treat them as a guide and adjust for heat, hills and how you feel.</p>
+<div class="card"><table><thead><tr><th>Run type</th><th>Pace</th><th>Purpose</th></tr></thead><tbody>${trainingRows}</tbody></table></div>
+
+<h2>Race strategy</h2>
+<p>${esc(race.strategyTip)}</p>
+<p>An even plan is ${fmt(perMile)} per mile. A negative split could be ${fmt(perMile + 5)} per mile for the first half and ${fmt(perMile - 5)} for the second. DPACER can build the full plan, with even, negative, positive or progression pacing, and send it to your Garmin watch.</p>
+<p><a class="cta" href="${plannerLink(race, seconds)}">Open the DPACER race planner</a></p>
+
+<h2>Frequently asked questions</h2>
+${faqHtml}
+
+<h2>More ${esc(race.name)} goal times</h2>
+<div class="links"><a href="/${race.slug}/">${esc(race.name)} pace calculator</a>${siblings}</div>
+</main>
+<footer><a href="/">DPACER</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>
+</div>
+</body>
+</html>
+`;
+}
+
+export const themeScript = `(function(){var K="dpacer:theme",d=document.documentElement,mq=window.matchMedia("(prefers-color-scheme: dark)");
+function stored(){try{var s=localStorage.getItem(K);return s==="light"||s==="dark"?s:null}catch(e){return null}}
+function apply(){var t=stored()||(mq.matches?"dark":"light");d.setAttribute("data-theme",t);d.style.colorScheme=t;
+var b=document.getElementById("theme");if(b)b.setAttribute("aria-label","Switch to "+(t==="dark"?"light":"dark")+" mode")}
+apply();if(mq.addEventListener)mq.addEventListener("change",apply);
+document.addEventListener("DOMContentLoaded",function(){var b=document.getElementById("theme");apply();
+if(b)b.addEventListener("click",function(){var n=d.getAttribute("data-theme")==="dark"?"light":"dark";try{localStorage.setItem(K,n)}catch(e){}apply()})})})();
+`;
+
 export function renderSitemap() {
   const today = new Date().toISOString().slice(0, 10);
-  const urls = ["/", ...PAGES.map((p) => `/${p.slug}/`), "/recap/"];
+  const urls = ["/", ...PAGES.map((p) => `/${p.slug}/`), ...GOAL_PAGES.map((g) => `/${g.slug}/`), "/recap/"];
   const body = urls
     .map((u) => `  <url><loc>${SITE}${u}</loc><lastmod>${today}</lastmod></url>`)
     .join("\n");

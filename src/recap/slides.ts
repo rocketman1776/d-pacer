@@ -426,7 +426,7 @@ function habitsSlide(recap: Recap, designed: boolean): Slide {
             : habits.afternoonShare >= 0.5
               ? "Afternoon"
               : "",
-        habits.busiestMonth ? `Peaked in ${habits.busiestMonth}` : "",
+        habits.streakMonth ? `Peaked in ${habits.streakMonth}` : "",
         habits.streak > 1 ? `${habits.streak}-day streak` : "",
       ].filter(Boolean),
     },
@@ -456,11 +456,11 @@ function sleepSlide(recap: Recap, designed: boolean): Slide {
       ? `${days} days with your eyes shut. The year went on without you.`
       : pick(`${recap.year}:sleep:${days}`, [
       `${days} days with your eyes shut. The pillow outranked every hobby.`,
-      `You spent ${days} days asleep. The alarm is still in mediation.`,
+      `${days} days asleep. The alarm is still in mediation.`,
       `${days} days gone to sleep. Morning had to start without an introduction.`,
       `Eyes closed for ${days} days. The blanket has more commitment than your inbox.`,
       `${days} days under the covers. Daylight is requesting a meeting.`,
-      `You slept ${days} days of ${recap.year}. Wakefulness was the side project.`,
+      `${days} days of ${recap.year}, gone to bed. Wakefulness was the side project.`,
     ]),
     view: {
       kind: "sleep",

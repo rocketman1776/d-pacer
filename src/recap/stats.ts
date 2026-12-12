@@ -67,6 +67,8 @@ export type Recap = {
     streak: number
     streakStart: string
     streakEnd: string
+    /** The month holding the most days of the longest streak; the earlier month wins a tie. */
+    streakMonth: string
     busiestMonth: string
     favoriteDay: string
     usualStartHour: number | null
@@ -362,6 +364,7 @@ function habitStat(activities: Activity[], sports: SportStat[]): Recap["habits"]
     streak,
     streakStart,
     streakEnd,
+    streakMonth: streakMonthName(streakStart, streakEnd),
     busiestMonth: activities.length ? MONTHS[busiest] : "",
     favoriteDay: activities.length ? WEEKDAYS[favorite] : "",
     usualStartHour: median(startHours),
@@ -661,6 +664,15 @@ function dayKey(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0")
   const day = String(date.getDate()).padStart(2, "0")
   return `${date.getFullYear()}-${month}-${day}`
+}
+
+/** The month with the most days between the first and last day of a streak. */
+export function streakMonthName(start: string, end: string): string {
+  if (!start || !end) return ""
+  const counts = new Array(12).fill(0)
+  for (let day = start; day <= end; day = nextDay(day)) counts[Number(day.slice(5, 7)) - 1] += 1
+  const best = Math.max(...counts)
+  return best > 0 ? MONTHS[counts.indexOf(best)] : ""
 }
 
 function nextDay(key: string): string {

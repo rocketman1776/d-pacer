@@ -4,6 +4,7 @@ import { ingestJson } from "./parseExport"
 import { exportFiles, jsonFilesFrom, strengthSetsFrom } from "./readZip"
 import { sampleRecap } from "./sample"
 import { buildSlides, type Slide } from "./slides"
+import ShareDialog from "./ShareDialog"
 import SlideView from "./SlideView"
 import type { RouteMapData } from "./routeMap"
 import { buildRecap } from "./stats"
@@ -48,6 +49,7 @@ export default function RecapApp() {
   const [slides, setSlides] = useState<Slide[]>([])
   const [index, setIndex] = useState(0)
   const [shareNote, setShareNote] = useState("")
+  const [shareOpen, setShareOpen] = useState(false)
 
   const [mapData, setMapData] = useState<RouteMapData | null>(null)
   /**
@@ -102,7 +104,7 @@ export default function RecapApp() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (phase !== "play") return
+      if (phase !== "play" || shareOpen) return
       if (event.key === "ArrowRight" || event.key === " ") {
         event.preventDefault()
         goNext()
@@ -119,6 +121,7 @@ export default function RecapApp() {
     setIndex(0)
     setSample(isSample)
     setShareNote("")
+    setShareOpen(false)
     setPhase("play")
   }
 
@@ -144,7 +147,7 @@ export default function RecapApp() {
       const recap = buildRecap(data)
       if (!recap) {
         setMessage(
-          "That zip didn't include activities, daily steps, or sleep we can read. Export your data from Garmin Connect, then drop that zip here.",
+          "That zip didn't include activities, daily steps, or sleep we can read. Export your data from Garmin Account Data Management, then drop that zip here.",
         )
         setPhase("error")
         return
@@ -180,6 +183,9 @@ export default function RecapApp() {
 
   if (phase === "play" && slide) {
     const back = goBack
+    const shareView = slides.find((item) => item.view.kind === "share")?.view
+    const shareYear =
+      shareView?.kind === "share" ? shareView.year : new Date().getFullYear()
     const next = goNext
     return (
       <main className="recap-root is-play">
@@ -207,7 +213,7 @@ export default function RecapApp() {
                 kicker={slide.kicker}
               />
             ) : (
-              <SlideView slide={slide} onShare={() => void share()} />
+              <SlideView slide={slide} onShare={() => setShareOpen(true)} />
             )}
             <button
               type="button"
@@ -240,6 +246,18 @@ export default function RecapApp() {
           </button>
         </div>
         {shareNote ? <p className="recap-note">{shareNote}</p> : null}
+        {shareOpen ? (
+          <ShareDialog
+            slides={slides}
+            mapData={mapData}
+            year={shareYear}
+            onClose={() => setShareOpen(false)}
+            onShareText={() => {
+              setShareOpen(false)
+              void share()
+            }}
+          />
+        ) : null}
       </main>
     )
   }
@@ -255,55 +273,108 @@ export default function RecapApp() {
           void droppedFiles(event.dataTransfer).then(onFiles)
         }}
       >
-        <p className="recap-kicker">DPACER</p>
-        <h1>Your year, from your Garmin.</h1>
-        <p className="recap-detail">
-          Drop the zip from Garmin Connect. It is read in this browser and never
-          uploaded. Someone else's export makes a different recap.
-        </p>
-        <label className="recap-file">
-          {phase === "reading" ? "Reading the export…" : "Choose export zip"}
-          <input
-            type="file"
-            accept=".zip,application/zip"
-            disabled={phase === "reading"}
-            onChange={(event) => {
-              void onFiles([...(event.target.files ?? [])])
-              event.target.value = ""
-            }}
-          />
-        </label>
-        <label className="recap-text recap-folder">
-          Already unzipped? Choose the folder
-          <input
-            type="file"
-            disabled={phase === "reading"}
-            {...{ webkitdirectory: "", directory: "" }}
-            onChange={(event) => {
-              void onFiles([...(event.target.files ?? [])])
-              event.target.value = ""
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          className="recap-text"
-          onClick={() => {
-            const recap = sampleRecap()
-            if (recap) open(buildSlides(recap, { sample: true }), true)
-          }}
-        >
-          Preview a sample year
-        </button>
-        {message ? <p className="recap-note">{message}</p> : null}
-        <p className="recap-help">
-          In Garmin Connect: account menu, Account Settings, then Export Your
-          Data. When the zip arrives, drop it here. Workouts, daily steps, and
-          sleep are the files that fill the story.
-        </p>
-        <p className="recap-help">
-          <a href="/">Back to the pace planner</a>
-        </p>
+        <div className="recap-intro">
+          <p className="recap-kicker">DPACER · Yearly recap</p>
+          <h1>
+            Your year in health,{" "}
+            <br />
+            in motion.
+          </h1>
+          <p className="recap-detail">
+            Turn a year of Garmin workouts, steps, sleep, and heart data into a
+            story you can view your progress and share.
+          </p>
+          <p className="recap-privacy">
+            <svg
+              className="recap-lock"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+              <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+            </svg>
+            <strong>Stays in your browser.</strong> Nothing is uploaded or saved,
+            and your data is secured on your own device, so no one else can see
+            it. Someone else's export makes a different recap.
+          </p>
+          <a className="recap-back" href="/">
+            Back to the pace planner
+          </a>
+        </div>
+        <div className="recap-card">
+          <h2>Start your recap</h2>
+          <ol className="recap-steps">
+            <li>
+              <span>1</span>
+              <p>
+                Sign in to{" "}
+                <a
+                  href="https://www.garmin.com/account/datamanagement/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Garmin Account Data Management
+                </a>{" "}
+                and choose Export Your Data. Workouts, daily steps, and sleep
+                fill the story.
+              </p>
+            </li>
+            <li>
+              <span>2</span>
+              <p>When the zip arrives, add it below.</p>
+            </li>
+          </ol>
+          <div className="recap-drop">
+            <p>
+              <span className="recap-drop-mouse">Drop the zip here</span>
+              <span className="recap-drop-touch">Tap to pick your zip</span>
+            </p>
+            <label className="recap-file">
+              {phase === "reading" ? "Reading the export…" : "Choose zip"}
+              <input
+                type="file"
+                accept=".zip,application/zip"
+                disabled={phase === "reading"}
+                onChange={(event) => {
+                  void onFiles([...(event.target.files ?? [])])
+                  event.target.value = ""
+                }}
+              />
+            </label>
+          </div>
+          <div className="recap-alt">
+            <label className="recap-text recap-folder">
+              Choose the folder
+              <input
+                type="file"
+                disabled={phase === "reading"}
+                {...{ webkitdirectory: "", directory: "" }}
+                onChange={(event) => {
+                  void onFiles([...(event.target.files ?? [])])
+                  event.target.value = ""
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="recap-text"
+              onClick={() => {
+                const recap = sampleRecap()
+                if (recap) open(buildSlides(recap, { sample: true }), true)
+              }}
+            >
+              Preview a sample year
+            </button>
+          </div>
+          {message ? <p className="recap-note">{message}</p> : null}
+        </div>
       </form>
     </main>
   )

@@ -328,7 +328,9 @@ export function renderPage(page) {
 <meta property="og:url" content="${url}" />
 <meta property="og:image" content="${SITE}/dpacer-logo.png" />
 <meta name="twitter:card" content="summary" />
-<link rel="icon" href="/dpacer-logo.png" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <script src="/seo-theme.js"></script>
 <style>${css}</style>
 ${jsonLd}
@@ -525,7 +527,9 @@ export function renderGoalPage(goal) {
 <meta property="og:url" content="${url}" />
 <meta property="og:image" content="${SITE}/dpacer-logo.png" />
 <meta name="twitter:card" content="summary" />
-<link rel="icon" href="/dpacer-logo.png" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <script src="/seo-theme.js"></script>
 <style>${css}</style>
 ${jsonLd}

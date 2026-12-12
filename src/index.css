@@ -820,12 +820,29 @@ input::-webkit-inner-spin-button { appearance: none; }
 .bottom-summary > .legal-links {
   display: flex;
   flex-direction: row;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 8px 16px;
   margin-top: 0;
   padding: 14px 20px calc(16px + env(safe-area-inset-bottom));
   background: #101010;
+}
+.legal-quick {
+  flex: 1 1 220px;
+  margin: 0;
+  color: #8fa9bf;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: left;
+}
+.legal-quick a { text-decoration: underline; text-underline-offset: 2px; }
+.legal-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .legal-links a,
 .legal-links .legal-sep {
@@ -864,6 +881,7 @@ input::-webkit-inner-spin-button { appearance: none; }
 .app-shell:not(.dark) .share-status,
 .app-shell:not(.dark) .save-form label,
 .app-shell:not(.dark) .bottom-summary span,
+.app-shell:not(.dark) .legal-quick,
 .app-shell:not(.dark) .legal-links a,
 .app-shell:not(.dark) .legal-links .legal-sep,
 .app-shell:not(.dark) .plan-section .plan-unit button {

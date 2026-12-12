@@ -454,11 +454,20 @@ function Planner({
             </div>
           </div>
           <div className="legal-links">
-            <a href="/recap/">Yearly recap</a>
-            <span aria-hidden="true" className="legal-sep">|</span>
-            <a href={`${import.meta.env.BASE_URL}privacy`}>Privacy</a>
-            <span aria-hidden="true" className="legal-sep">|</span>
-            <a href={`${import.meta.env.BASE_URL}terms`}>Terms</a>
+            {!isBeta && (
+              <p className="legal-quick">
+                Need a quick pace? Try the <a href="/5k-pace-calculator/">5K</a>,{" "}
+                <a href="/10k-pace-calculator/">10K</a>, <a href="/half-marathon-pace-calculator/">half</a> or{" "}
+                <a href="/marathon-pace-calculator/">marathon</a> calculators.
+              </p>
+            )}
+            <div className="legal-right">
+              <a href="/recap/">Yearly recap</a>
+              <span aria-hidden="true" className="legal-sep">|</span>
+              <a href={`${import.meta.env.BASE_URL}privacy`}>Privacy</a>
+              <span aria-hidden="true" className="legal-sep">|</span>
+              <a href={`${import.meta.env.BASE_URL}terms`}>Terms</a>
+            </div>
           </div>
         </div>
       </section>

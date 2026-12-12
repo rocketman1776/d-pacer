@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -44,12 +44,16 @@ function legalPageFiles(): Plugin {
     writeBundle(options) {
       if (!options.dir) return;
       const indexHtml = path.join(options.dir, "index.html");
-      copyFileSync(indexHtml, path.join(options.dir, "403.html"));
-      copyFileSync(indexHtml, path.join(options.dir, "404.html"));
+      const home = readFileSync(indexHtml, "utf8");
+      // These pages are copies of the planner shell, so the home canonical must not follow them.
+      const canonical = /\s*<link rel="canonical" href="[^"]*" \/>/;
+      const withCanonical = (page: string) => home.replace(canonical, page ? `\n    <link rel="canonical" href="${SITE}/${page}/" />` : "");
+      writeFileSync(path.join(options.dir, "403.html"), withCanonical(""));
+      writeFileSync(path.join(options.dir, "404.html"), withCanonical(""));
       for (const page of ["privacy", "terms", "403", "404"]) {
         const pageDir = path.join(options.dir, page);
         mkdirSync(pageDir, { recursive: true });
-        copyFileSync(indexHtml, path.join(pageDir, "index.html"));
+        writeFileSync(path.join(pageDir, "index.html"), withCanonical(page === "privacy" || page === "terms" ? page : ""));
       }
     },
   };
@@ -91,11 +95,12 @@ function channelSeoMeta(): Plugin {
     name: "channel-seo-meta",
     transformIndexHtml: {
       order: "pre",
-      handler(html) {
+      handler(html, ctx) {
         const beta = (process.env.BASE_PATH || "/") === "/beta/";
+        const page = ctx.path.startsWith("/recap/") ? "/recap/" : "/";
         const tag = beta
           ? `    <meta name="robots" content="noindex, nofollow" />`
-          : `    <link rel="canonical" href="${SITE}/" />`;
+          : `    <link rel="canonical" href="${SITE}${page}" />`;
         return html.replace("</head>", `${tag}\n  </head>`);
       },
     },

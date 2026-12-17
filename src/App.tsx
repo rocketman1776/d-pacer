@@ -444,7 +444,7 @@ function Planner({
               </p>
             )}
             <div className="legal-right">
-              <a href="/recap/">Yearly recap</a>
+              <a href={`${import.meta.env.BASE_URL}recap/`}>Yearly recap</a>
               <span aria-hidden="true" className="legal-sep">|</span>
               <a href={`${import.meta.env.BASE_URL}privacy/`}>Privacy</a>
               <span aria-hidden="true" className="legal-sep">|</span>

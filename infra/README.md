@@ -7,8 +7,8 @@
 | Piece | Name | Notes |
 |---|---|---|
 | Secret | `dpacer/garmin` (Secrets Manager) | JSON `{"client_id","client_secret"}` from the Garmin developer portal. Edit it in the console; never commit it. |
-| Table | `dpacer-garmin` (DynamoDB) | Key `pk`: `state#…` (10-minute OAuth states, expired by `ttl`), `user#<clerk id>` (Garmin tokens), `garmin#<garmin id>` (back-mapping for webhooks). |
-| Role | `dpacer-garmin-api` | Logs, get/put/update/delete on that table, read on that one secret. |
+| Table | `dpacer-garmin` (DynamoDB) | Key `pk`: `state#…` (10-minute OAuth states, expired by `ttl`), `user#<clerk id>` (Garmin tokens), `garmin#<garmin id>` (back-mapping so one Garmin account belongs to one Clerk user). |
+| Role | `dpacer-garmin-api` | Logs, get/put/delete on that table, read on that one secret. |
 | Function | `dpacer-garmin-api` | Node 22, arm64. Public function URL, but it answers 403 unless the request carries CloudFront's `x-origin-verify` header. |
 | CloudFront | distribution `E2AZNBHJD1TPJK` | Origin `garmin-api-lambda` (the function URL, custom header `x-origin-verify`) and behavior `/api/*`: all methods, managed `CachingDisabled` cache policy, managed `AllViewerExceptHostHeader` origin request policy, the site's response headers policy, no viewer function. |
 

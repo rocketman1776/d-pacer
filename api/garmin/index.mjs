@@ -15,6 +15,9 @@ const JWKS_CACHE_MS = 60 * 60 * 1000;
 const JWKS_MIN_REFETCH_MS = 30 * 1000;
 const FETCH_TIMEOUT_MS = 8000;
 const RETURN_TO_ALLOWED = new Set(["/", "/beta/"]);
+// Binds the OAuth state to the browser that started the connect, so a consent link can't be replayed in another browser.
+const STATE_COOKIE = "__Host-dpacer_garmin";
+const STATE_COOKIE_ATTRS = "HttpOnly; Secure; SameSite=Lax; Path=/";
 const VERIFIER_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 
 // ---------- small pure helpers (exported for tests) ----------
@@ -51,12 +54,33 @@ export function safeEqual(a, b) {
   return timingSafeEqual(ha, hb);
 }
 
-function json(statusCode, body, extraHeaders = {}) {
-  return {
+/** sha256 of the state, base64url: the value of the state cookie. */
+export function stateCookieValue(state) {
+  return createHash("sha256").update(state, "utf8").digest("base64url");
+}
+
+/** Reads a cookie from a Function URL event (payload 2.0 `cookies` array, or a plain Cookie header). */
+export function readCookie(event, name) {
+  const pairs = [];
+  if (Array.isArray(event.cookies)) pairs.push(...event.cookies);
+  const headers = event.headers || {};
+  const raw = headers.cookie ?? headers.Cookie;
+  if (typeof raw === "string") pairs.push(...raw.split(";"));
+  for (const pair of pairs) {
+    const i = String(pair).indexOf("=");
+    if (i > 0 && String(pair).slice(0, i).trim() === name) return String(pair).slice(i + 1).trim();
+  }
+  return undefined;
+}
+
+function json(statusCode, body, extraHeaders = {}, cookies) {
+  const res = {
     statusCode,
     headers: { "content-type": "application/json", "cache-control": "no-store", ...extraHeaders },
     body: JSON.stringify(body),
   };
+  if (cookies) res.cookies = cookies;
+  return res;
 }
 
 /** Garmin answers {"permissions": [...]}; a bare array is accepted too. */
@@ -150,8 +174,10 @@ export function buildGarminWorkout(input) {
   };
 }
 
-function redirect(location) {
-  return { statusCode: 302, headers: { location, "cache-control": "no-store" }, body: "" };
+function redirect(location, cookies) {
+  const res = { statusCode: 302, headers: { location, "cache-control": "no-store" }, body: "" };
+  if (cookies) res.cookies = cookies;
+  return res;
 }
 
 function header(event, name) {
@@ -175,7 +201,7 @@ class HttpError extends Error {
 
 /**
  * deps:
- *   env: { ORIGIN_VERIFY, SITE_ORIGIN, CLERK_ISSUER, REDIRECT_URI }
+ *   env: { ORIGIN_VERIFY, SITE_ORIGIN, CLERK_ISSUER, REDIRECT_URI, REQUIRE_AZP?, ALLOW_LOCALHOST_AZP? } ("1" = on)
  *   store: { get(pk) -> item|null, put(item, {ifRefreshToken?}) -> boolean, delete(pk) -> oldItem|null }
  *   getSecret: () -> Promise<{client_id, client_secret}>
  *   fetch: fetch-compatible function
@@ -293,9 +319,14 @@ export function createApp(deps) {
     if (payload.nbf !== undefined && (typeof payload.nbf !== "number" || payload.nbf - JWT_LEEWAY_SECONDS > t)) {
       throw fail("not yet valid");
     }
-    if (payload.azp !== undefined) {
+    // Clerk sets azp from the browser's Origin. Missing azp is rejected only with REQUIRE_AZP=1 until real
+    // dpacer.app tokens are confirmed to carry it; localhost is accepted only with ALLOW_LOCALHOST_AZP=1.
+    if (payload.azp === undefined) {
+      if (env.REQUIRE_AZP === "1") throw fail("no azp");
+    } else {
       const azpOk =
-        payload.azp === env.SITE_ORIGIN || /^http:\/\/localhost(:\d{1,5})?$/.test(String(payload.azp));
+        payload.azp === env.SITE_ORIGIN ||
+        (env.ALLOW_LOCALHOST_AZP === "1" && /^http:\/\/localhost(:\d{1,5})?$/.test(String(payload.azp)));
       if (!azpOk) throw fail("bad azp");
     }
     if (typeof payload.sub !== "string" || !payload.sub) throw fail("no subject");
@@ -417,19 +448,25 @@ export function createApp(deps) {
       redirect_uri: env.REDIRECT_URI,
       state,
     }).toString();
-    return json(200, { url: url.toString() });
+    return json(200, { url: url.toString() }, {}, [
+      `${STATE_COOKIE}=${stateCookieValue(state)}; ${STATE_COOKIE_ATTRS}; Max-Age=${STATE_TTL_SECONDS}`,
+    ]);
   }
 
   async function callback(event) {
     const q = event.queryStringParameters || {};
     let returnTo = "/";
+    // Every callback answer clears the state cookie, success or not.
+    const clearCookie = [`${STATE_COOKIE}=; ${STATE_COOKIE_ATTRS}; Max-Age=0`];
     const fail = (reason) => {
       logger.error("garmin: callback failed:", reason);
-      return redirect(`${env.SITE_ORIGIN}${returnTo}?garmin=error`);
+      return redirect(`${env.SITE_ORIGIN}${returnTo}?garmin=error`, clearCookie);
     };
     try {
       const state = typeof q.state === "string" ? q.state : "";
       if (!state || state.length > 200) return fail("missing state");
+      // Checked before the state is read or used: only the browser that called /start may finish it.
+      if (!safeEqual(readCookie(event, STATE_COOKIE), stateCookieValue(state))) return fail("state cookie mismatch");
       // Atomic read-and-delete: each state works once.
       const stateItem = await store.delete(`state#${state}`);
       if (!stateItem) return fail("unknown state");
@@ -471,7 +508,7 @@ export function createApp(deps) {
         connectedAt: new Date(now()).toISOString(),
       });
       await store.put({ pk: `garmin#${garminUserId}`, clerkUserId });
-      return redirect(`${env.SITE_ORIGIN}${returnTo}?garmin=connected`);
+      return redirect(`${env.SITE_ORIGIN}${returnTo}?garmin=connected`, clearCookie);
     } catch (err) {
       return fail(err?.message || "unexpected error");
     }
@@ -681,6 +718,8 @@ async function createDefaultApp() {
       SITE_ORIGIN: env.SITE_ORIGIN,
       CLERK_ISSUER: env.CLERK_ISSUER,
       REDIRECT_URI: env.REDIRECT_URI,
+      REQUIRE_AZP: env.REQUIRE_AZP,
+      ALLOW_LOCALHOST_AZP: env.ALLOW_LOCALHOST_AZP,
     },
     store,
     fetch: globalThis.fetch,

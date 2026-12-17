@@ -14,16 +14,12 @@
   "form-action": [
     "'self'",
     "https://clerk.dpacer.app",
-    "https://accounts.dpacer.app",
-    "https://known-crane-1658.accounts.dev",
-    "https://*.clerk.accounts.dev"
+    "https://accounts.dpacer.app"
   ],
   "script-src": [
     "'self'",
     "https://static.cloudflareinsights.com",
     "https://clerk.dpacer.app",
-    "https://known-crane-1658.accounts.dev",
-    "https://*.clerk.accounts.dev",
     "https://challenges.cloudflare.com",
     "https://*.protect.clerk.com"
   ],
@@ -44,8 +40,6 @@
     "'self'",
     "https://cloudflareinsights.com",
     "https://clerk.dpacer.app",
-    "https://known-crane-1658.accounts.dev",
-    "https://*.clerk.accounts.dev",
     "https://*.protect.clerk.com:*"
   ],
   "worker-src": [
@@ -57,7 +51,6 @@
     "https://clerk.dpacer.app",
     "https://accounts.dpacer.app",
     "https://challenges.cloudflare.com",
-    "https://*.clerk.accounts.dev",
     "https://*.protect.clerk.com"
   ]
 }

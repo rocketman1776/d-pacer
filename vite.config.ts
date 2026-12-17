@@ -83,6 +83,35 @@ const COPIED_PAGE_META: Record<string, { title: string; description: string; noi
   },
 };
 
+/**
+ * CloudFront serves one 404 page for the whole site, so a missing page under /beta/ lands on the production
+ * 404.html. This external script (inline would need a CSP hash) runs first in that page's head and swaps in
+ * /beta/404.html. The address bar and the 404 status are untouched; on any failure the production page stays.
+ */
+const BETA_404_HANDOFF = `(function () {
+  var p = location.pathname;
+  if (p !== "/beta" && p.indexOf("/beta/") !== 0) return;
+  var hide = document.createElement("style");
+  hide.textContent = "html{visibility:hidden}";
+  document.head.appendChild(hide);
+  // Wait for the production page to finish parsing, otherwise its parser keeps writing after ours.
+  document.addEventListener("DOMContentLoaded", function () {
+    try {
+      var request = new XMLHttpRequest();
+      request.open("GET", "/beta/404.html", false);
+      request.send();
+      if (request.status === 200 && request.responseText.indexOf("DPACER Beta") !== -1) {
+        document.open();
+        document.write(request.responseText);
+        document.close();
+        return;
+      }
+    } catch (error) {}
+    hide.remove();
+  });
+})();
+`;
+
 /** CloudFront serves privacy, terms, 403, and 404 from copied index.html files. */
 function legalPageFiles(): Plugin {
   return {
@@ -111,12 +140,18 @@ function legalPageFiles(): Plugin {
         }
         return html;
       };
+      // Only the production build hands /beta/ misses over to the beta 404 page.
+      // Hashed name: the deploy uploads non-HTML files as immutable for a year.
+      const handoffFile = `beta-404.${createHash("sha256").update(BETA_404_HANDOFF).digest("hex").slice(0, 8)}.js`;
+      const withHandoff = (html: string) =>
+        isBetaBuild ? html : html.replace("<head>", `<head>\n    <script src="/${handoffFile}"></script>`);
+      if (!isBetaBuild) writeFileSync(path.join(options.dir, handoffFile), BETA_404_HANDOFF);
       writeFileSync(path.join(options.dir, "403.html"), pageHtml("403"));
-      writeFileSync(path.join(options.dir, "404.html"), pageHtml("404"));
+      writeFileSync(path.join(options.dir, "404.html"), withHandoff(pageHtml("404")));
       for (const page of Object.keys(COPIED_PAGE_META)) {
         const pageDir = path.join(options.dir, page);
         mkdirSync(pageDir, { recursive: true });
-        writeFileSync(path.join(pageDir, "index.html"), pageHtml(page));
+        writeFileSync(path.join(pageDir, "index.html"), page === "404" ? withHandoff(pageHtml(page)) : pageHtml(page));
       }
     },
   };

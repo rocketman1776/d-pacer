@@ -18,7 +18,15 @@ The distribution's custom error pages replace 403 and 404 responses on every pat
 
 ## Missing pages
 
-CloudFront reads the `d-pacer` bucket through OAC with `s3:GetObject` only, so S3 answers a missing key with 403, not 404. `infra/cloudfront-404.sh` maps that 403 to `/404.html` with status 404 (`rollback` restores `/403.html` with 403; `show` prints the current mapping). The viewer-request function `dpacer-rewrite` (not in this repo) redirects `www.` to the apex and appends `index.html` to paths, so `/privacy` loads `/privacy/index.html`.
+CloudFront reads the `d-pacer` bucket through OAC with `s3:GetObject` only, so S3 answers a missing key with 403, not 404. `infra/cloudfront-404.sh` maps that 403 to `/404.html` with status 404 (`rollback` restores `/403.html` with 403; `show` prints the current mapping). ## CloudFront Function `dpacer-rewrite`
+
+`dpacer-rewrite` (runtime `cloudfront-js-2.0`, no comment, no key value store) runs on viewer request for the default behavior of distribution `E2AZNBHJD1TPJK`; the `/api/*` behavior has no function. It 301-redirects `www.dpacer.app` to `https://dpacer.app` with the path and query string kept, and maps paths to S3 keys: a path ending in `/` gets `index.html`, and a last segment with no `.` gets `/index.html` (so `/privacy` loads `/privacy/index.html`).
+
+`infra/cloudfront/dpacer-rewrite.js` is a byte-for-byte snapshot of the LIVE stage. AWS is still the source: the deploy workflow does not publish it. To check the snapshot, run `infra/cloudfront-function.sh` (read-only; exits non-zero with a diff if LIVE changed). After any edit in the console, update the snapshot and commit it:
+
+```bash
+infra/cloudfront-function.sh show > infra/cloudfront/dpacer-rewrite.js
+```
 
 ## Deploying code
 

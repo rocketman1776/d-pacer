@@ -19,10 +19,6 @@ const VERIFIER_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123
 
 // ---------- small pure helpers (exported for tests) ----------
 
-export function base64url(buf) {
-  return Buffer.from(buf).toString("base64url");
-}
-
 export function pkceChallenge(verifier) {
   return createHash("sha256").update(verifier, "ascii").digest("base64url");
 }
@@ -40,7 +36,7 @@ export function generateVerifier(length = 64, rand = randomBytes) {
 }
 
 export function generateState(rand = randomBytes) {
-  return base64url(rand(32));
+  return Buffer.from(rand(32)).toString("base64url");
 }
 
 export function normalizeReturnTo(value) {
@@ -179,7 +175,7 @@ class HttpError extends Error {
 
 /**
  * deps:
- *   env: { TABLE_NAME, SECRET_ID, ORIGIN_VERIFY, SITE_ORIGIN, CLERK_ISSUER, REDIRECT_URI }
+ *   env: { ORIGIN_VERIFY, SITE_ORIGIN, CLERK_ISSUER, REDIRECT_URI }
  *   store: { get(pk) -> item|null, put(item, {ifRefreshToken?}) -> boolean, delete(pk) -> oldItem|null }
  *   getSecret: () -> Promise<{client_id, client_secret}>
  *   fetch: fetch-compatible function
@@ -368,9 +364,12 @@ export function createApp(deps) {
    * refresh token) when it is within 600 s of expiry. Returns null if the user is not connected.
    */
   async function getValidAccessToken(clerkUserId) {
-    const pk = `user#${clerkUserId}`;
-    const item = await store.get(pk);
-    if (!item) return null;
+    const item = await store.get(`user#${clerkUserId}`);
+    return item ? accessTokenFor(item) : null;
+  }
+
+  /** Same as getValidAccessToken, for a user item the caller already read (saves a DynamoDB read). */
+  async function accessTokenFor(item) {
     if (item.accessToken && Number(item.accessTokenExpiresAt) - ACCESS_TOKEN_EARLY_EXPIRY_SECONDS > nowSec()) {
       return item.accessToken;
     }
@@ -385,7 +384,7 @@ export function createApp(deps) {
     // Conditional on the refresh token we used, so a concurrent refresh can't be overwritten with a stale one.
     const saved = await store.put(updated, { ifRefreshToken: item.refreshToken });
     if (!saved) {
-      const latest = await store.get(pk);
+      const latest = await store.get(item.pk);
       if (latest?.accessToken) return latest.accessToken;
     }
     return updated.accessToken;
@@ -446,10 +445,12 @@ export function createApp(deps) {
         redirect_uri: env.REDIRECT_URI,
       });
       const fields = tokenFields(tok);
-      const idBody = await garminGet("/user/id", fields.accessToken);
+      const [idBody, permissions] = await Promise.all([
+        garminGet("/user/id", fields.accessToken),
+        garminGet("/user/permissions", fields.accessToken),
+      ]);
       const garminUserId = idBody?.userId != null ? String(idBody.userId) : "";
       if (!garminUserId) return fail("Garmin user id missing");
-      const permissions = await garminGet("/user/permissions", fields.accessToken);
       const clerkUserId = stateItem.clerkUserId;
 
       // Clean up mappings that would otherwise go stale.
@@ -494,7 +495,7 @@ export function createApp(deps) {
 
     let accessToken = null;
     try {
-      accessToken = await getValidAccessToken(clerkUserId);
+      accessToken = await accessTokenFor(item);
     } catch (err) {
       // Refresh token dead/revoked: nothing left to deregister with; still remove our copy.
       logger.error("garmin: could not get access token for deregistration:", err?.message);
@@ -543,7 +544,7 @@ export function createApp(deps) {
 
     let accessToken;
     try {
-      accessToken = await getValidAccessToken(clerkUserId);
+      accessToken = await accessTokenFor(item);
     } catch (err) {
       if (err?.code === "REFRESH_EXPIRED" || err?.status === 400 || err?.status === 401) {
         return json(409, { error: "reconnect_required" });
@@ -628,7 +629,7 @@ export function createApp(deps) {
     }
   }
 
-  return { handler, getValidAccessToken, verifyClerkJwt };
+  return { handler, getValidAccessToken };
 }
 
 // ---------- default wiring for Lambda ----------
@@ -676,8 +677,6 @@ async function createDefaultApp() {
 
   return createApp({
     env: {
-      TABLE_NAME: env.TABLE_NAME,
-      SECRET_ID: env.SECRET_ID,
       ORIGIN_VERIFY: env.ORIGIN_VERIFY,
       SITE_ORIGIN: env.SITE_ORIGIN,
       CLERK_ISSUER: env.CLERK_ISSUER,
@@ -706,8 +705,4 @@ function defaultApp() {
 
 export async function handler(event) {
   return (await defaultApp()).handler(event);
-}
-
-export async function getValidAccessToken(clerkUserId) {
-  return (await defaultApp()).getValidAccessToken(clerkUserId);
 }

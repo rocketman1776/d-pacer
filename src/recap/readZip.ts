@@ -27,13 +27,6 @@ export async function jsonFilesFromZip(
   return jsonFilesFrom(await filesInZip(file))
 }
 
-export async function strengthSetsFromZip(
-  file: Blob,
-  activityIds: { id: string; strength: boolean }[],
-): Promise<StrengthSet[]> {
-  return strengthSetsFrom(await filesInZip(file), activityIds)
-}
-
 /** Lists an export's files: a zip's entries (opening zips inside it), or an unzipped folder's files. */
 export async function exportFiles(picked: File[]): Promise<SourceFile[]> {
   if (picked.length === 1 && isZipName(picked[0].name)) return filesInZip(picked[0])

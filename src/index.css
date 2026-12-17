@@ -658,8 +658,6 @@ input::-webkit-inner-spin-button { appearance: none; }
 
 .warm-up-entry > span { color: #031e4d; font-size: 11px; font-weight: 750; }
 
-.section-help { margin: -5px 0 0 40px; color: #768a9c; font-size: 11px; line-height: 1.45; }
-.manual-section { margin-bottom: 22px; }
 
 .plan-section {
   margin: 10px -20px 0;
@@ -820,12 +818,29 @@ input::-webkit-inner-spin-button { appearance: none; }
 .bottom-summary > .legal-links {
   display: flex;
   flex-direction: row;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 8px 16px;
   margin-top: 0;
   padding: 14px 20px calc(16px + env(safe-area-inset-bottom));
   background: #101010;
+}
+.legal-quick {
+  flex: 1 1 220px;
+  margin: 0;
+  color: #8fa9bf;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: left;
+}
+.legal-quick a { text-decoration: underline; text-underline-offset: 2px; }
+.legal-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .legal-links a,
 .legal-links .legal-sep {
@@ -864,6 +879,7 @@ input::-webkit-inner-spin-button { appearance: none; }
 .app-shell:not(.dark) .share-status,
 .app-shell:not(.dark) .save-form label,
 .app-shell:not(.dark) .bottom-summary span,
+.app-shell:not(.dark) .legal-quick,
 .app-shell:not(.dark) .legal-links a,
 .app-shell:not(.dark) .legal-links .legal-sep,
 .app-shell:not(.dark) .plan-section .plan-unit button {
@@ -1113,16 +1129,6 @@ input::-webkit-inner-spin-button { appearance: none; }
   margin: 10px 0 0;
 }
 
-.plan-section .garmin-howto {
-  margin: 12px 0 0;
-  color: #a5bbcd;
-}
-.plan-section .garmin-howto strong { color: #fff; }
-.app-shell:not(.dark) .plan-section .garmin-howto { color: #fff; }
-.app-shell:not(.dark) .plan-section .garmin-howto strong { color: #031e4d; }
-.dark .plan-section .garmin-howto { color: #a3b3c2; }
-.dark .plan-section .garmin-howto strong { color: #e6e6e6; }
-
 .save-form {
   display: grid;
   grid-column: 1 / -1;
@@ -1341,7 +1347,7 @@ input::-webkit-inner-spin-button { appearance: none; }
 .dark .beta-banner { background: #f75f20; color: #fff; }
 .dark .eyebrow { color: #a0a0a0; }
 .dark .intro { border-left-color: #f75f20; background: #202020; }
-.dark .intro p, .dark .section-help { color: #b3b3b3; }
+.dark .intro p { color: #b3b3b3; }
 .dark .section-title > span { border-color: #333; background: #202020; color: #e6e6e6; }
 
 .dark .distance-card,

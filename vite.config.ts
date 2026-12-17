@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { PAGE_TITLES, pageTitle, type PageTitleKey } from "./src/lib/pageTitles";
 import { GOAL_PAGES, PAGES, SITE, calcScript, renderGoalPage, renderPage, renderRobots, renderSitemap, setLogos, themeScript } from "./scripts/seo-pages.mjs";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -36,6 +37,52 @@ function betaCspMeta(): Plugin {
   };
 }
 
+const isBetaBuild = (process.env.BASE_PATH || "/") === "/beta/";
+
+/** The beta build writes the same titles the app sets in JS, so the tab does not change when scripts run. */
+function betaTitles(): Plugin {
+  return {
+    name: "beta-titles",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, ctx) {
+        if (!isBetaBuild) return html;
+        const key: PageTitleKey = ctx.path.startsWith("/recap/") ? "recap" : "home";
+        const plain = PAGE_TITLES[key];
+        const beta = pageTitle(key, true);
+        return html
+          .replace(`<title>${plain}</title>`, `<title>${beta}</title>`)
+          .replace(`<meta property="og:title" content="${plain}" />`, `<meta property="og:title" content="${beta}" />`)
+          .replace(`<meta name="twitter:title" content="${plain}" />`, `<meta name="twitter:title" content="${beta}" />`);
+      },
+    },
+  };
+}
+
+/** Own title and description per copied page, so they stop repeating the home page meta. */
+const COPIED_PAGE_META: Record<string, { title: string; description: string; noindex: boolean }> = {
+  privacy: {
+    title: pageTitle("privacy", isBetaBuild),
+    description: "How DPACER handles your race plans and your Garmin connection.",
+    noindex: false,
+  },
+  terms: {
+    title: pageTitle("terms", isBetaBuild),
+    description: "The terms for using the DPACER race pace calculator and Garmin workout sending.",
+    noindex: false,
+  },
+  "403": {
+    title: pageTitle("403", isBetaBuild),
+    description: "You do not have access to this page.",
+    noindex: true,
+  },
+  "404": {
+    title: pageTitle("404", isBetaBuild),
+    description: "This page does not exist. Head back to the DPACER race pace calculator.",
+    noindex: true,
+  },
+};
+
 /** CloudFront serves privacy, terms, 403, and 404 from copied index.html files. */
 function legalPageFiles(): Plugin {
   return {
@@ -45,15 +92,31 @@ function legalPageFiles(): Plugin {
       if (!options.dir) return;
       const indexHtml = path.join(options.dir, "index.html");
       const home = readFileSync(indexHtml, "utf8");
-      // These pages are copies of the planner shell, so the home canonical must not follow them.
+      // These pages are copies of the planner shell, so the home canonical and meta must not follow them.
       const canonical = /\s*<link rel="canonical" href="[^"]*" \/>/;
-      const withCanonical = (page: string) => home.replace(canonical, page ? `\n    <link rel="canonical" href="${SITE}/${page}/" />` : "");
-      writeFileSync(path.join(options.dir, "403.html"), withCanonical(""));
-      writeFileSync(path.join(options.dir, "404.html"), withCanonical(""));
-      for (const page of ["privacy", "terms", "403", "404"]) {
+      const replaceAttr = (html: string, pattern: RegExp, value: string) => html.replace(pattern, (_m, head: string, tail: string) => `${head}${value}${tail}`);
+      const pageHtml = (page: string) => {
+        const meta = COPIED_PAGE_META[page];
+        const url = `${SITE}/${page}/`;
+        let html = home.replace(canonical, page === "privacy" || page === "terms" ? `\n    <link rel="canonical" href="${url}" />` : "");
+        html = html.replace(/<title>[^<]*<\/title>/, `<title>${meta.title}</title>`);
+        html = replaceAttr(html, /(<meta name="description" content=")[^"]*(" \/>)/, meta.description);
+        html = replaceAttr(html, /(<meta property="og:url" content=")[^"]*(" \/>)/, url);
+        html = replaceAttr(html, /(<meta property="og:title" content=")[^"]*(" \/>)/, meta.title);
+        html = replaceAttr(html, /(<meta property="og:description" content=")[^"]*(" \/>)/, meta.description);
+        html = replaceAttr(html, /(<meta name="twitter:title" content=")[^"]*(" \/>)/, meta.title);
+        html = replaceAttr(html, /(<meta name="twitter:description" content=")[^"]*(" \/>)/, meta.description);
+        if (meta.noindex && !html.includes('name="robots"')) {
+          html = html.replace("</head>", `    <meta name="robots" content="noindex, nofollow" />\n  </head>`);
+        }
+        return html;
+      };
+      writeFileSync(path.join(options.dir, "403.html"), pageHtml("403"));
+      writeFileSync(path.join(options.dir, "404.html"), pageHtml("404"));
+      for (const page of Object.keys(COPIED_PAGE_META)) {
         const pageDir = path.join(options.dir, page);
         mkdirSync(pageDir, { recursive: true });
-        writeFileSync(path.join(pageDir, "index.html"), withCanonical(page === "privacy" || page === "terms" ? page : ""));
+        writeFileSync(path.join(pageDir, "index.html"), pageHtml(page));
       }
     },
   };
@@ -109,7 +172,7 @@ function channelSeoMeta(): Plugin {
 
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
-  plugins: [betaCspMeta(), channelSeoMeta(), seoPages(), legalPageFiles(), react(), tailwindcss()],
+  plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), legalPageFiles(), react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(projectRoot, "src"),

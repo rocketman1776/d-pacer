@@ -134,7 +134,6 @@ export default function ShareDialog({ slides, mapData, year, onClose, onShareTex
     () => buildPlan(slides, selected, includeMaps && anyMap),
     [slides, selected, includeMaps, anyMap],
   )
-  const busy = stage.name === "rendering"
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
 
   // Draw a small picture of every slide, one at a time, so the picker can show what each one looks like.

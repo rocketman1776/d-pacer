@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { speedRange, workoutSteps } from "./fitWorkout";
+import { speedRange, workoutSteps } from "./workoutSteps";
 import { garminWorkoutPayload } from "./garminWorkout";
 import { DEFAULT_STATE, type PlanState } from "./planState";
 import { planFor } from "./workouts";
@@ -49,7 +49,7 @@ describe("garminWorkoutPayload", () => {
     });
   });
 
-  it("uses the same step text as the .FIT export", () => {
+  it("builds the step text from the shared workout steps", () => {
     const state: PlanState = { ...km5, strategy: "even" };
     const payload = garminWorkoutPayload("  Park 5K  ", state);
     expect(payload.name).toBe("Park 5K");

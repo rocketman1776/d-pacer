@@ -1,4 +1,4 @@
-import { speedRange, stepName, stepNotes, workoutDescription, workoutSteps } from "./fitWorkout";
+import { speedRange, stepName, stepNotes, workoutDescription, workoutSteps } from "./workoutSteps";
 import { UNIT_METERS } from "./pace";
 import type { PlanState } from "./planState";
 import { planFor } from "./workouts";
@@ -21,7 +21,7 @@ export interface GarminWorkoutPayload {
   steps: GarminWorkoutStep[];
 }
 
-/** Same steps and text as the .FIT export, as JSON for POST /api/garmin/workouts. */
+/** One distance step per pace with a speed window, as JSON for POST /api/garmin/workouts. */
 export function garminWorkoutPayload(name: string, state: PlanState): GarminWorkoutPayload {
   const { plan } = planFor(state);
   if (!plan.length) throw new Error("This run has no splits to send.");

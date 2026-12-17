@@ -658,8 +658,6 @@ input::-webkit-inner-spin-button { appearance: none; }
 
 .warm-up-entry > span { color: #031e4d; font-size: 11px; font-weight: 750; }
 
-.section-help { margin: -5px 0 0 40px; color: #768a9c; font-size: 11px; line-height: 1.45; }
-.manual-section { margin-bottom: 22px; }
 
 .plan-section {
   margin: 10px -20px 0;
@@ -1349,7 +1347,7 @@ input::-webkit-inner-spin-button { appearance: none; }
 .dark .beta-banner { background: #f75f20; color: #fff; }
 .dark .eyebrow { color: #a0a0a0; }
 .dark .intro { border-left-color: #f75f20; background: #202020; }
-.dark .intro p, .dark .section-help { color: #b3b3b3; }
+.dark .intro p { color: #b3b3b3; }
 .dark .section-title > span { border-color: #333; background: #202020; color: #e6e6e6; }
 
 .dark .distance-card,

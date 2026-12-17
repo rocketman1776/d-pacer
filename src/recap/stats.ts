@@ -508,7 +508,6 @@ function heartStat(
       .sort((a, b) => a.date.localeCompare(b.date))
       .map((daily) => daily.restingHr as number),
   )
-  const vo2Ends = ends(vo2Days.map((daily) => daily.vo2 as number))
   const hrvDays = dailies
     .filter((daily) => daily.hrv != null && daily.hrv > 0)
     .sort((a, b) => a.date.localeCompare(b.date))

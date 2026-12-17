@@ -43,6 +43,7 @@ import {
   type PlanMode,
   type PlanState,
 } from "./lib/planState";
+import { pageTitle } from "./lib/pageTitles";
 import { isBeta } from "./lib/channel";
 import { MAX_SAVED_WORKOUTS, readWorkouts, replaceWorkout, withWorkouts, type SavedWorkout } from "./lib/workouts";
 import useTheme from "./lib/useTheme";
@@ -60,14 +61,11 @@ function initialState(): { state: PlanState; fromLink: boolean } {
 
 function Planner({
   signedIn = false,
-  signedOut = !signedIn,
   savedWorkouts = [],
   onPersist,
   garmin,
 }: {
   signedIn?: boolean;
-  /** False while Clerk is still loading, so signed-in users don't see the guest actions flash. */
-  signedOut?: boolean;
   savedWorkouts?: SavedWorkout[];
   onPersist?: (workouts: SavedWorkout[]) => Promise<void>;
   /** Garmin account control; only ClerkPlanner passes it, since it needs Clerk's useAuth. */
@@ -93,7 +91,7 @@ function Planner({
   useEffect(() => storeState(state), [state]);
 
   useEffect(() => {
-    document.title = isBeta ? "DPACER Beta – Race pace planner" : "DPACER – Race Pace Calculator for 5K, 10K, Half Marathon & Marathon";
+    document.title = pageTitle("home", isBeta);
   }, []);
 
   const update = (patch: Partial<PlanState>) => {
@@ -448,9 +446,9 @@ function Planner({
             <div className="legal-right">
               <a href="/recap/">Yearly recap</a>
               <span aria-hidden="true" className="legal-sep">|</span>
-              <a href={`${import.meta.env.BASE_URL}privacy`}>Privacy</a>
+              <a href={`${import.meta.env.BASE_URL}privacy/`}>Privacy</a>
               <span aria-hidden="true" className="legal-sep">|</span>
-              <a href={`${import.meta.env.BASE_URL}terms`}>Terms</a>
+              <a href={`${import.meta.env.BASE_URL}terms/`}>Terms</a>
             </div>
           </div>
         </div>
@@ -482,7 +480,6 @@ function ClerkPlanner() {
         onPersist={isSignedIn ? persist : undefined}
         savedWorkouts={savedWorkouts}
         signedIn={Boolean(isLoaded && isSignedIn)}
-        signedOut={isLoaded && !isSignedIn}
       />
     </GarminLinkProvider>
   );

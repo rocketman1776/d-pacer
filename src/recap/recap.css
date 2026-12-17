@@ -1626,17 +1626,15 @@ input {
 .rs-share-dialog button.rs-share-primary { background: #fff; color: #1c1228; }
 .rs-share-dialog :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-.rs-share-list { margin: 12px 0; padding: 0; list-style: none; }
-.rs-share-list label, .rs-share-maps {
+.rs-share-maps {
   display: flex;
   align-items: baseline;
   gap: 10px;
   padding: 7px 0;
   cursor: pointer;
 }
-.rs-share-list input, .rs-share-maps input { flex: none; align-self: center; width: 18px; height: 18px; }
+.rs-share-maps input { flex: none; align-self: center; width: 18px; height: 18px; }
 .rs-share-name { font-weight: 700; }
-.rs-share-sub { min-width: 0; overflow: hidden; color: rgba(255, 255, 255, 0.6); text-overflow: ellipsis; white-space: nowrap; }
 .rs-share-maps { border-top: 1px solid rgba(255, 255, 255, 0.12); }
 
 .rs-share-meta { margin: 10px 0 0; color: rgba(255, 255, 255, 0.7); font-weight: 700; }

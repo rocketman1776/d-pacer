@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import dpacerLogo from "../assets/dpacer-logo.webp";
 import dpacerLogoDark from "../assets/dpacer-logo-dark.webp";
 import { MoonIcon, SunIcon } from "./icons";
+import { pageTitle } from "../lib/pageTitles";
 import { isBeta } from "../lib/channel";
 import useTheme from "../lib/useTheme";
 
@@ -14,7 +15,7 @@ export default function PrivacyPage() {
   const home = import.meta.env.BASE_URL;
 
   useEffect(() => {
-    document.title = isBeta ? "Privacy – d-pacer Beta" : "Privacy – d-pacer";
+    document.title = pageTitle("privacy", isBeta);
   }, []);
 
   return (

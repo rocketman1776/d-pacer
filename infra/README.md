@@ -18,7 +18,9 @@ The distribution's custom error pages replace 403 and 404 responses on every pat
 
 ## Missing pages
 
-CloudFront reads the `d-pacer` bucket through OAC with `s3:GetObject` only, so S3 answers a missing key with 403, not 404. `infra/cloudfront-404.sh` maps that 403 to `/404.html` with status 404 (`rollback` restores `/403.html` with 403; `show` prints the current mapping). ## HSTS
+CloudFront reads the `d-pacer` bucket through OAC with `s3:GetObject` only, so S3 answers a missing key with 403, not 404. `infra/cloudfront-404.sh` maps that 403 to `/404.html` with status 404 (`rollback` restores `/403.html` with 403; `show` prints the current mapping).
+
+## HSTS
 
 Security headers come from the custom response headers policy `dpacer-security-headers` (`e1f6cc10-…`), attached to the default behavior and `/api/*` of `E2AZNBHJD1TPJK`; no other distribution uses it. It sets CSP, `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff`. `infra/cloudfront-hsts.sh apply` adds `Strict-Transport-Security: max-age=63072000; includeSubDomains` (override on, no preload) to that policy in place; `rollback` removes it, `show` prints the current headers and `dry-run` prints what apply would send. Every dpacer.app subdomain that serves web traffic (www, aws, clerk, accounts) is HTTPS-only; `clkmail` and the `_domainkey` names serve none. Check that any new subdomain serves HTTPS before adding it. Adding `preload` is a separate decision: removal from the browser preload list takes months.
 

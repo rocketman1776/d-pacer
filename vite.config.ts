@@ -205,6 +205,9 @@ function channelSeoMeta(): Plugin {
   };
 }
 
+// Listen on this machine only. A host that must be reachable from outside (a container, Figma Make) sets HOST=0.0.0.0.
+const devHost = process.env.HOST || "localhost";
+
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
   plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), legalPageFiles(), react(), tailwindcss()],
@@ -214,12 +217,12 @@ export default defineConfig({
     },
   },
   server: {
-    host: "0.0.0.0",
+    host: devHost,
     port: parseInt(process.env.PORT || "8443"),
     strictPort: true,
   },
   preview: {
-    host: "0.0.0.0",
+    host: devHost,
     port: parseInt(process.env.PORT || "8443"),
   },
   build: {

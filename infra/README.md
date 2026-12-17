@@ -16,6 +16,10 @@
 
 The distribution's custom error pages replace 403 and 404 responses on every path, so API 403s and 404s reach the browser as HTML. The app treats those as "API unavailable".
 
+## Missing pages
+
+CloudFront reads the `d-pacer` bucket through OAC with `s3:GetObject` only, so S3 answers a missing key with 403, not 404. `infra/cloudfront-404.sh` maps that 403 to `/404.html` with status 404 (`rollback` restores `/403.html` with 403; `show` prints the current mapping). The viewer-request function `dpacer-rewrite` (not in this repo) redirects `www.` to the apex and appends `index.html` to paths, so `/privacy` loads `/privacy/index.html`.
+
 ## Deploying code
 
 ```bash

@@ -304,7 +304,7 @@ export default function RecapApp() {
             and your data is secured on your own device, so no one else can see
             it. Someone else's export makes a different recap.
           </p>
-          <a className="recap-back" href="/">
+          <a className="recap-back" href={import.meta.env.BASE_URL}>
             Back to the pace planner
           </a>
         </div>

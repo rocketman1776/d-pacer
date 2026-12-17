@@ -52,7 +52,7 @@ export default function GoalSection({
       </div>
 
       {goalType === "finish" ? (
-        <div aria-label="Goal finish time" className="time-entry" role="group">
+        <div aria-label="Goal finish time" className="time-entry" key="finish" role="group">
           <TimeField label="hours" max={99} value={hours} onChange={(h) => setFinish(h, minutes, seconds)} />
           <b aria-hidden="true">:</b>
           <TimeField label="minutes" max={59} value={minutes} onChange={(m) => setFinish(hours, m, seconds)} />
@@ -60,7 +60,7 @@ export default function GoalSection({
           <TimeField label="seconds" max={59} value={seconds} onChange={(s) => setFinish(hours, minutes, s)} />
         </div>
       ) : (
-        <div aria-label="Goal pace" className="time-entry target-pace-entry" role="group">
+        <div aria-label="Goal pace" className="time-entry target-pace-entry" key="pace" role="group">
           <TimeField label="minutes" max={99} value={paceMinutes} onChange={(m) => setPace(m, paceSeconds)} />
           <b aria-hidden="true">:</b>
           <TimeField label="seconds" max={59} value={paceSeconds} onChange={(s) => setPace(paceMinutes, s)} />

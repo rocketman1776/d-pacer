@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { PAGE_TITLES, pageTitle, type PageTitleKey } from "./src/lib/pageTitles";
+import { PAGE_TITLES, pageTitle, type PageTitleKey } from "./src/lib/pageTitles.ts";
 import { GOAL_PAGES, PAGES, SITE, calcScript, renderGoalPage, renderPage, renderRobots, renderSitemap, setLogos, themeScript } from "./scripts/seo-pages.mjs";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));

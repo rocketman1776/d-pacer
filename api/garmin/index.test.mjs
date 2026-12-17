@@ -7,7 +7,9 @@ import {
   normalizeReturnTo,
   permissionList,
   pkceChallenge,
+  readCookie,
   safeEqual,
+  stateCookieValue,
   validateWorkoutInput,
 } from "./index.mjs";
 
@@ -72,7 +74,7 @@ function makeApp(overrides = {}) {
   });
   const logger = { error: vi.fn() };
   const app = createApp({
-    env: ENV,
+    env: { ...ENV, ...overrides.env },
     store,
     fetch,
     now: () => NOW,
@@ -82,9 +84,10 @@ function makeApp(overrides = {}) {
   return { app, store, fetch, logger };
 }
 
-function event(method, rawPath, { headers = {}, query, body } = {}) {
+function event(method, rawPath, { headers = {}, query, body, cookies } = {}) {
   return {
     rawPath,
+    cookies,
     requestContext: { http: { method } },
     headers: { "x-origin-verify": ENV.ORIGIN_VERIFY, ...headers },
     queryStringParameters: query,
@@ -92,6 +95,11 @@ function event(method, rawPath, { headers = {}, query, body } = {}) {
     isBase64Encoded: false,
   };
 }
+
+/** The cookie /start sets for this state, as a Function URL event carries it. */
+const stateCookie = (state) => [`__Host-dpacer_garmin=${stateCookieValue(state)}`];
+const callbackEvent = (query, cookies = stateCookie(query.state)) =>
+  event("GET", "/api/garmin/callback", { query, cookies });
 
 describe("PKCE", () => {
   it("matches the RFC 7636 appendix B example", () => {
@@ -163,6 +171,9 @@ describe("returnTo whitelist", () => {
     expect(item.clerkUserId).toBe("user_123");
     expect(item.ttl).toBe(NOW_SEC + 600);
     expect(url.searchParams.get("code_challenge")).toBe(pkceChallenge(item.verifier));
+    expect(res.cookies).toEqual([
+      `__Host-dpacer_garmin=${stateCookieValue(state)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`,
+    ]);
 
     const beta = await app.handler(
       event("POST", "/api/garmin/start", { headers: auth, body: JSON.stringify({ returnTo: "/beta/" }) }),
@@ -175,7 +186,7 @@ describe("returnTo whitelist", () => {
 describe("callback", () => {
   it("rejects an unknown state with ?garmin=error", async () => {
     const { app, fetch } = makeApp();
-    const res = await app.handler(event("GET", "/api/garmin/callback", { query: { code: "abc", state: "nope" } }));
+    const res = await app.handler(callbackEvent({ code: "abc", state: "nope" }));
     expect(res.statusCode).toBe(302);
     expect(res.headers.location).toBe("https://dpacer.app/?garmin=error");
     expect(fetch).not.toHaveBeenCalled();
@@ -184,7 +195,7 @@ describe("callback", () => {
   it("rejects an expired state and uses its returnTo", async () => {
     const { app, store } = makeApp();
     store.items.set("state#old", { pk: "state#old", clerkUserId: "u", verifier: "v", returnTo: "/beta/", ttl: NOW_SEC - 1 });
-    const res = await app.handler(event("GET", "/api/garmin/callback", { query: { code: "abc", state: "old" } }));
+    const res = await app.handler(callbackEvent({ code: "abc", state: "old" }));
     expect(res.headers.location).toBe("https://dpacer.app/beta/?garmin=error");
     expect(store.items.has("state#old")).toBe(false);
   });
@@ -208,7 +219,7 @@ describe("callback", () => {
     };
     const { app, store } = makeApp({ garmin });
     store.items.set("state#s1", { pk: "state#s1", clerkUserId: "user_123", verifier: "VER", returnTo: "/beta/", ttl: NOW_SEC + 100 });
-    const res = await app.handler(event("GET", "/api/garmin/callback", { query: { code: "CODE", state: "s1" } }));
+    const res = await app.handler(callbackEvent({ code: "CODE", state: "s1" }));
     expect(res.headers.location).toBe("https://dpacer.app/beta/?garmin=connected");
     const tokenBody = new URLSearchParams(calls[0].init.body);
     expect(Object.fromEntries(tokenBody)).toEqual({
@@ -229,7 +240,7 @@ describe("callback", () => {
     });
     expect(store.items.get("garmin#g-1")).toEqual({ pk: "garmin#g-1", clerkUserId: "user_123" });
 
-    const replay = await app.handler(event("GET", "/api/garmin/callback", { query: { code: "CODE", state: "s1" } }));
+    const replay = await app.handler(callbackEvent({ code: "CODE", state: "s1" }));
     expect(replay.headers.location).toBe("https://dpacer.app/?garmin=error");
 
     const auth = { authorization: `Bearer ${signJwt(goodClaims())}` };
@@ -238,11 +249,68 @@ describe("callback", () => {
     expect(st.body).not.toContain("AT1");
   });
 
+  describe("state cookie", () => {
+    const tokenGarmin = (url) => {
+      if (url.endsWith("/oauth/token")) return jsonResponse({ access_token: "AT1", refresh_token: "RT1", expires_in: 86400 });
+      if (url.endsWith("/user/id")) return jsonResponse({ userId: "g-1" });
+      if (url.endsWith("/user/permissions")) return jsonResponse({ permissions: ["WORKOUT_IMPORT"] });
+      return jsonResponse({}, 500);
+    };
+    const seeded = () => {
+      const made = makeApp({ garmin: tokenGarmin });
+      made.store.items.set("state#s9", { pk: "state#s9", clerkUserId: "user_123", verifier: "V", returnTo: "/", ttl: NOW_SEC + 100 });
+      return made;
+    };
+    const CLEARED = ["__Host-dpacer_garmin=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"];
+
+    it("connects with the matching cookie and clears it", async () => {
+      const { app, store } = seeded();
+      const res = await app.handler(callbackEvent({ code: "C", state: "s9" }));
+      expect(res.headers.location).toBe("https://dpacer.app/?garmin=connected");
+      expect(res.cookies).toEqual(CLEARED);
+      expect(store.items.has("user#user_123")).toBe(true);
+    });
+
+    it("also reads the cookie from a plain Cookie header", async () => {
+      const { app } = seeded();
+      const ev = event("GET", "/api/garmin/callback", {
+        query: { code: "C", state: "s9" },
+        headers: { cookie: `a=1; __Host-dpacer_garmin=${stateCookieValue("s9")}; b=2` },
+      });
+      expect((await app.handler(ev)).headers.location).toBe("https://dpacer.app/?garmin=connected");
+    });
+
+    it("fails without the cookie, leaves the state unused, calls nothing, and clears the cookie", async () => {
+      const { app, store, fetch } = seeded();
+      const res = await app.handler(callbackEvent({ code: "C", state: "s9" }, []));
+      expect(res.headers.location).toBe("https://dpacer.app/?garmin=error");
+      expect(res.cookies).toEqual(CLEARED);
+      expect(store.items.has("state#s9")).toBe(true);
+      expect(store.items.has("user#user_123")).toBe(false);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("fails with a cookie for another state", async () => {
+      const { app, store, fetch } = seeded();
+      const res = await app.handler(callbackEvent({ code: "C", state: "s9" }, stateCookie("attacker-state")));
+      expect(res.headers.location).toBe("https://dpacer.app/?garmin=error");
+      expect(res.cookies).toEqual(CLEARED);
+      expect(store.items.has("user#user_123")).toBe(false);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("readCookie handles missing and odd input", () => {
+      expect(readCookie({}, "x")).toBeUndefined();
+      expect(readCookie({ cookies: ["x=1"], headers: {} }, "x")).toBe("1");
+      expect(readCookie({ headers: { cookie: "xx=1; x = 2" } }, "x")).toBe("2");
+    });
+  });
+
   it("redirects with error when Garmin reports an error", async () => {
     const { app, store } = makeApp();
     store.items.set("state#s2", { pk: "state#s2", clerkUserId: "u", verifier: "v", returnTo: "/", ttl: NOW_SEC + 100 });
     const res = await app.handler(
-      event("GET", "/api/garmin/callback", { query: { error: "access_denied", error_description: "secret", state: "s2" } }),
+      callbackEvent({ error: "access_denied", error_description: "secret", state: "s2" }),
     );
     expect(res.headers.location).toBe("https://dpacer.app/?garmin=error");
   });
@@ -303,9 +371,21 @@ describe("Clerk JWT verification", () => {
     expect(JSON.parse(res.body)).toEqual({ connected: false });
   });
 
-  it("accepts localhost azp and tokens without azp", async () => {
-    expect((await statusWith(signJwt(goodClaims({ azp: "http://localhost:8443" })))).statusCode).toBe(200);
+  it("accepts tokens without azp unless REQUIRE_AZP=1", async () => {
     expect((await statusWith(signJwt(goodClaims({ azp: undefined })))).statusCode).toBe(200);
+    const { app } = makeApp({ env: { REQUIRE_AZP: "1" } });
+    const noAzp = { authorization: `Bearer ${signJwt(goodClaims({ azp: undefined }))}` };
+    expect((await app.handler(event("GET", "/api/garmin/status", { headers: noAzp }))).statusCode).toBe(401);
+    const ok = { authorization: `Bearer ${signJwt(goodClaims())}` };
+    expect((await app.handler(event("GET", "/api/garmin/status", { headers: ok }))).statusCode).toBe(200);
+  });
+
+  it("accepts localhost azp only with ALLOW_LOCALHOST_AZP=1", async () => {
+    const localhost = signJwt(goodClaims({ azp: "http://localhost:8443" }));
+    expect((await statusWith(localhost)).statusCode).toBe(401);
+    const { app } = makeApp({ env: { ALLOW_LOCALHOST_AZP: "1" } });
+    const res = await app.handler(event("GET", "/api/garmin/status", { headers: { authorization: `Bearer ${localhost}` } }));
+    expect(res.statusCode).toBe(200);
   });
 
   it("allows 60 s of clock leeway", async () => {

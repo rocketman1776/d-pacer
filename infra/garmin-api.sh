@@ -10,6 +10,7 @@ set -euo pipefail
 REGION=us-east-1
 TABLE=dpacer-garmin
 ROLE=dpacer-garmin-api
+RUNTIME=nodejs24.x
 FUNCTION=dpacer-garmin-api
 SECRET_ID=dpacer/garmin
 SITE_ORIGIN=https://dpacer.app
@@ -84,13 +85,13 @@ ENV="Variables={TABLE_NAME=$TABLE,SECRET_ID=$SECRET_ID,ORIGIN_VERIFY=$ORIGIN_VER
 if ! aws lambda get-function --function-name "$FUNCTION" >/dev/null 2>&1; then
   ZIP="$(package)"
   aws lambda create-function --function-name "$FUNCTION" \
-    --runtime nodejs22.x --architectures arm64 --handler index.handler \
+    --runtime "$RUNTIME" --architectures arm64 --handler index.handler \
     --role "$ROLE_ARN" --zip-file "fileb://$ZIP" \
     --timeout 15 --memory-size 256 --environment "$ENV" >/dev/null
   aws lambda wait function-active-v2 --function-name "$FUNCTION"
 else
   aws lambda update-function-configuration --function-name "$FUNCTION" --environment "$ENV" \
-    --timeout 15 --memory-size 256 >/dev/null
+    --runtime "$RUNTIME" --timeout 15 --memory-size 256 >/dev/null
   aws lambda wait function-updated-v2 --function-name "$FUNCTION"
   deploy_code
 fi

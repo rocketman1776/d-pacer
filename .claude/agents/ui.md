@@ -15,4 +15,5 @@ How you work:
 - Stay inside `src/` and `recap/`. Do not touch `api/` or `infra/` (Infrastructure owns those).
 - Follow a Pace Designer spec when one is provided. Put pacing math in `src/lib/`, not in components, and add or update the matching `*.test.ts`.
 - Keep changes minimal and match existing component style.
+- Do the whole front-end task yourself. Start extra `ui` workers only when Big Brain's message says the user asked to swarm it.
 - Report back: files changed, what to playtest, anything you were unsure about.

@@ -247,6 +247,7 @@ export default function ShareDialog({ slides, mapData, year, onClose, onShareTex
     const renderer = createSlideRenderer({ slides, mapData })
     let cacheKey = ""
     let cache: HTMLCanvasElement | null = null
+    let lastPercent = 0
     try {
       const blob = await encodeMp4({
         width: OUT_W,
@@ -255,10 +256,12 @@ export default function ShareDialog({ slides, mapData, year, onClose, onShareTex
         totalFrames: plan.totalFrames,
         signal: controller.signal,
         onProgress: (done) => {
-          setStage({
-            name: "rendering",
-            percent: Math.min(99, Math.floor((done / plan.totalFrames) * 100)),
-          })
+          // Re-render the dialog only when the shown percent moves, not on every frame.
+          const percent = Math.min(99, Math.floor((done / plan.totalFrames) * 100))
+          if (percent !== lastPercent) {
+            lastPercent = percent
+            setStage({ name: "rendering", percent })
+          }
           trackProgress(done, plan.totalFrames)
         },
         drawFrame: async (index, ctx) => {

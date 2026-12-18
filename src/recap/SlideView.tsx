@@ -14,15 +14,11 @@ const DAY_COLOR: Record<string, string> = {
   other: "#ffd166",
 }
 
-/** Top-five pills by rank: color, ink, and a width that steps down like the bars of a chart. */
-const PILL_STYLES = [
-  { bg: "#2b0a7a", ink: "#fff" },
-  { bg: "#5b1bff", ink: "#fff" },
-  { bg: "#fff1f8", ink: "#2b0a7a" },
-  { bg: "#1a0533", ink: "#ff2e93" },
-  { bg: "#9b1cff", ink: "#fff" },
-]
-const PILL_WIDTHS = [484, 460, 412, 368, 348]
+/** Hours strings like "1,284" or "7.5" as a number, for the top-five bars. */
+function introHours(hours: string): number {
+  const value = parseFloat(hours.replace(/,/g, ""))
+  return Number.isFinite(value) ? value : 0
+}
 
 export default function SlideView({
   slide,
@@ -33,37 +29,23 @@ export default function SlideView({
 }) {
   const view = slide.view
   return (
-    <article className="rs-slide" aria-live="polite">
+    <article className="rs-slide" aria-live="polite" key={slide.id} data-kind={view.kind}>
       <Backdrop theme={slide.theme} />
       {view.kind === "intro" && (
-        <>
-          <h1 className="rs-intro-title">
-            <span className="rs-intro-l1">Top {Math.max(view.sports.length, 1)}</span>
-            <span className="rs-intro-l2">Activities</span>
-            <span className="rs-intro-l3">of {view.year}</span>
-          </h1>
-          <ul className="rs-pills">
-            {view.sports.map((sport, index) => {
-              const style = PILL_STYLES[index] ?? PILL_STYLES[0]
-              return (
-                <li
-                  key={sport.id}
-                  style={{ background: style.bg, color: style.ink, width: PILL_WIDTHS[index] ?? 340 }}
-                >
-                  <SportIcon id={sport.id} />
-                  <span className="rs-pill-name">{sport.name}</span>
-                  <strong>{sport.hours} hrs</strong>
-                </li>
-              )
-            })}
-          </ul>
-          <p className="rs-roastbox">{slide.line}</p>
-        </>
+        <Intro
+          year={view.year}
+          sports={view.sports}
+          line={slide.line}
+          totalHours={view.totalHours}
+          totalDays={view.totalDays}
+        />
       )}
       {view.kind === "sport" && (
         <>
           <p className="rs-kicker">{slide.kicker}</p>
-          <h1 className="rs-bignum">{view.miles}</h1>
+          <h1 className="rs-bignum">
+            <Digits text={view.miles} />
+          </h1>
           <p className="rs-bigunit">Miles</p>
           {view.city && <Route city={view.city} progress={view.progress} passed={false} />}
           <p className="rs-line">{slide.line}</p>
@@ -100,7 +82,9 @@ export default function SlideView({
           <p className="rs-kicker">{slide.kicker}</p>
           {view.elephants != null ? (
             <>
-              <h1 className="rs-lift-num">{formatElephants(view.elephants)}</h1>
+              <h1 className="rs-lift-num">
+                <Digits text={formatElephants(view.elephants)} />
+              </h1>
               <p className="rs-lift-unit">Elephants</p>
               <p className="rs-lift-sub">
                 {view.pounds} · {view.hours} hours
@@ -116,7 +100,9 @@ export default function SlideView({
             </>
           ) : (
             <>
-              <h1 className="rs-lift-num">{view.hours}</h1>
+              <h1 className="rs-lift-num">
+                <Digits text={view.hours} />
+              </h1>
               <p className="rs-lift-unit">Hours</p>
               {view.calories && <p className="rs-lift-sub">Calories burned · {view.calories}</p>}
             </>
@@ -130,7 +116,7 @@ export default function SlideView({
         <>
           <p className="rs-kicker">All-day steps</p>
           <h1 className="rs-steps-num">
-            {view.miles ?? view.steps}
+            <Digits text={String(view.miles ?? view.steps)} />
             <br />
             {view.miles ? "Miles" : "Steps"}
           </h1>
@@ -189,7 +175,9 @@ export default function SlideView({
       {view.kind === "habits" && (
         <>
           <p className="rs-kicker">Longest streak</p>
-          <h1 className="rs-streak">{view.streak} days</h1>
+          <h1 className="rs-streak">
+            <Digits text={String(view.streak)} /> days
+          </h1>
           {view.range && <p className="rs-range">{view.range}</p>}
           <div className="rs-calcard">
             <YearGrid marks={view.calendar} />
@@ -215,7 +203,7 @@ export default function SlideView({
         <>
           <p className="rs-kicker">How you slept</p>
           <h1 className="rs-sleep-num">
-            {view.hours} <small>Hours</small>
+            <Digits text={String(view.hours)} /> <small>Hours</small>
           </h1>
           <p className="rs-sleep-sub">Total Time Slept This Year</p>
           <SleepTile
@@ -234,7 +222,9 @@ export default function SlideView({
         <>
           <p className="rs-kicker">Heart</p>
           <p className="rs-estimated">Estimated</p>
-          <h1 className="rs-beats">{view.beats ?? "All year"}</h1>
+          <h1 className="rs-beats">
+            <Digits text={String(view.beats ?? "All year")} />
+          </h1>
           {view.bpmNote && <p className="rs-bpm">{view.bpmNote}</p>}
           <div className="rs-gauges">
             {view.rows.map((row, index) => (
@@ -243,7 +233,7 @@ export default function SlideView({
                   <span>{row.label}</span>
                   <strong>{row.value}</strong>
                 </div>
-                <Spark points={row.points} tone={SPARK_TONES[index] ?? SPARK_TONES[0]} peak={index === 1} />
+                <Spark points={row.points} tone={SPARK_TONES[index] ?? SPARK_TONES[0]} />
               </div>
             ))}
             <MonthAxis />
@@ -258,7 +248,7 @@ export default function SlideView({
           <Ring text={view.ring} stat={view.stat} label={view.label} />
           <h1 className="rs-persona-name">
             <span className="rs-persona-top">{view.nameTop}</span>
-            <span className="rs-persona-big">{view.nameBig}</span>
+            <span className={`rs-persona-big${view.nameBig.length >= 8 ? " is-long" : ""}`}>{view.nameBig}</span>
           </h1>
           <p className="rs-persona-line">{slide.line}</p>
         </>
@@ -377,7 +367,7 @@ function YearGrid({ marks, compact = false }: { marks: DayMark[]; compact?: bool
         const days = new Date(year, month + 1, 0).getDate()
         const cells = weekCells(year, month, days)
         return (
-          <div key={label} className="rs-month">
+          <div key={label} className="rs-month" style={{ "--m": month } as CSSProperties}>
             <span>{label}</span>
             <div className="rs-monthdays">
               {cells.map((day, index) => {
@@ -412,7 +402,7 @@ function weekCells(year: number, month: number, days: number): (number | null)[]
 /** Line colors for the heart rows, top to bottom. */
 const SPARK_TONES = ["#ff5a6e", "#ffc4cc", "#ffe8ec", "#ff5a6e"]
 
-function Spark({ points, tone, peak: markPeak }: { points: (number | null)[]; tone: string; peak: boolean }) {
+function Spark({ points, tone }: { points: (number | null)[]; tone: string }) {
   const width = 440
   const values = points.filter((point): point is number => point != null)
   if (values.length < 2) return <svg className="rs-spark" viewBox={`0 0 ${width} 40`} />
@@ -436,14 +426,11 @@ function Spark({ points, tone, peak: markPeak }: { points: (number | null)[]; to
   })
   const first = dots[0]
   const last = dots[dots.length - 1]
-  const peak = dots.reduce((best, dot) => (dot.value > best.value ? dot : best), first)
-  const showPeak = markPeak && peak !== first && peak !== last
   return (
     <svg className="rs-spark" viewBox={`0 0 ${width} 40`} style={{ color: tone }}>
-      <path d={d} />
+      <path d={d} pathLength={1} />
       {first ? <circle cx={first.x} cy={first.y} r="4" /> : null}
       {last && last !== first ? <circle cx={last.x} cy={last.y} r="4" /> : null}
-      {showPeak ? <circle className="rs-peak" cx={peak.x} cy={peak.y} r="5" /> : null}
     </svg>
   )
 }
@@ -500,24 +487,86 @@ function Ring({ text, stat, label }: { text: string; stat: string; label: string
   )
 }
 
-function Backdrop({ theme }: { theme: string }) {
-  if (theme === "intro") {
-    return (
-      <div className="rs-bg" aria-hidden="true">
-        <svg className="rs-halftone" viewBox="0 0 504 896">
-          <defs>
-            <pattern id="rs-halftone-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-              <circle cx="7.5" cy="3.5" r="3" fill="#8a1a85" />
-            </pattern>
-            <clipPath id="rs-halftone-clip">
-              <circle cx="392" cy="220" r="160" />
-            </clipPath>
-          </defs>
-          <rect width="504" height="896" fill="url(#rs-halftone-dots)" clipPath="url(#rs-halftone-clip)" />
-        </svg>
+type IntroSport = { id: string; name: string; hours: string }
+
+function introAccent(id: string) {
+  return DAY_COLOR[id] ?? DAY_COLOR.other
+}
+
+/** The year-total digits, each its own span so they can roll in one after another. */
+function Digits({ text }: { text: string }) {
+  return (
+    <>
+      {[...text].map((char, index) => (
+        <i key={index} style={{ "--d": index } as CSSProperties}>
+          {char === " " ? "\u00A0" : char}
+        </i>
+      ))}
+    </>
+  )
+}
+
+type IntroProps = {
+  year: number
+  sports: IntroSport[]
+  line: string
+  totalHours: string
+  totalDays: string
+}
+
+function hookSize(text: string, sizes: [number, number, number]) {
+  return text.length <= 3 ? sizes[0] : text.length === 4 ? sizes[1] : sizes[2]
+}
+
+/** A giant tilted year with the hours total stuck on as a sticker, a scattered strip list. */
+function Intro({ year, sports, line, totalHours, totalDays }: IntroProps) {
+  return (
+    <div className="rs-introA">
+      <div className="rs-introA-bg" aria-hidden="true">
+        <i className="rs-introA-orb is-pink" />
+        <i className="rs-introA-orb is-orange" />
+        <i className="rs-introA-orb is-lime" />
       </div>
-    )
-  }
+      <div className="rs-introA-hero">
+        <div className="rs-introA-year" aria-label={String(year)}>
+          {year}
+        </div>
+        <div className="rs-introA-sticker">
+          <span className="rs-introA-stickertop">You moved</span>
+          <strong style={{ fontSize: hookSize(totalHours, [64, 52, 42]) }}>
+            <Digits text={totalHours} />
+          </strong>
+          <span className="rs-introA-stickerunit">hours</span>
+          <em>= {totalDays} days</em>
+        </div>
+      </div>
+      <ul className="rs-introA-list">
+        {sports.map((sport, index) => (
+          <li
+            key={sport.id}
+            className={index === 0 ? "rs-introA-row is-first" : "rs-introA-row"}
+            style={{ "--accent": introAccent(sport.id), "--i": index, "--tilt": index % 2 ? 1.1 : -1.3, "--shift": index % 2 ? 8 : -2 } as CSSProperties}
+          >
+            <span className="rs-introA-rank">{index + 1}</span>
+            <span className="rs-introA-icon">
+              <SportIcon id={sport.id} />
+            </span>
+            <span className="rs-introA-name">{sport.name}</span>
+            <strong className="rs-introA-hrs">
+              {sport.hours}
+              <small>hrs</small>
+            </strong>
+          </li>
+        ))}
+      </ul>
+      <p className="rs-introA-roast">{line}</p>
+      <i className="rs-grain" aria-hidden="true" />
+    </div>
+  )
+}
+
+function Backdrop({ theme }: { theme: string }) {
+  if (theme === "intro") return null
   if (theme === "running") {
     return (
       <div className="rs-bg" aria-hidden="true">
@@ -805,6 +854,7 @@ function Pulse() {
     <svg className="rs-pulse" viewBox="0 0 380 110" aria-hidden="true">
       <path
         d="M0 55h52L72 8l20 100 22-56h50L182 6l30 100 24-74 20 23h124"
+        pathLength={1}
         fill="none"
         stroke="currentColor"
         strokeWidth="6"

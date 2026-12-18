@@ -46,18 +46,21 @@ The main session is **Big Brain**, the boss. Big Brain plans, splits work into t
 
 Loop: **design → build → playtest → publish.**
 
-| Agent | Role |
-|---|---|
-| `pace-designer` | Specs pacing and planner rules (read-only) |
-| `ui` | React/Tailwind front end in `src/` and `recap/` |
-| `infrastructure` | Garmin Lambda in `api/`, Clerk auth, `infra/` |
-| `debug` | QA in the preview browser, reports bugs (read-only) |
-| `marketer` | Launch plans and copy drafts to get users (drafts only) |
-| `seo` | Search ranking: titles, meta, structured data, sitemap, copy |
+| Agent | Sidebar session | Role |
+|---|---|---|
+| `pace-designer` | Pace Designer | Specs pacing and planner rules (read-only) |
+| `ui` | UI (ui-builder) | React/Tailwind front end in `src/` and `recap/` |
+| `infrastructure` | Infrastructure (backend-smith) | Garmin Lambda in `api/`, Clerk auth, `infra/` |
+| `debug` | Debug (playtester) | QA in the preview browser, reports bugs (read-only) |
+| `marketer` | Marketer | Launch plans and copy drafts to get users (drafts only) |
+| `seo` | SEO | Search ranking: titles, meta, structured data, sitemap, copy |
 
 Rules for Big Brain:
 - Give each subagent a self-contained brief: goal, files, what "done" means.
 - Run `ui` and `infrastructure` in parallel only when their files don't overlap.
+- Each agent session does its whole job by itself. It does NOT start extra workers (subagents) on its own.
+- **"Swarm it"**: only when the user says swarm, Big Brain tells the agent sessions on the job that they may start subagents of their own kind to go faster (Marketer starts more `marketer` workers, UI more `ui` workers, and so on). The session splits the work, gives each worker files that don't overlap, then checks and merges the results and reports back as usual. Without the word swarm, no extra workers.
+- Every job goes to its agent's own sidebar session (table above) by message, so the user can watch it work: front end to UI, server/AWS/Garmin/Clerk to Infrastructure, search to SEO, pacing rules to Pace Designer, marketing to Marketer, testing to Debug. Don't use hidden background subagents for this.
 - Every change goes through `debug` before it is called done.
 - **Publishing is Big Brain's job.** AWS picks up changes when git is updated, so pushing to the deploy branch IS deploying. Commit and push only when the user says so; work happens on `beta`, and `main` is the production release.
 - The marketer only drafts. The user approves and posts anything public.

@@ -18,6 +18,9 @@ export type SlideView =
   | {
       kind: "intro"
       year: number
+      /** The year's total as the hook figure, like "171" and "7.1". */
+      totalHours: string
+      totalDays: string
       sports: { id: string; name: string; hours: string }[]
     }
   | {
@@ -156,12 +159,13 @@ export function buildSlides(recap: Recap, options?: { sample?: boolean }): Slide
     SLICE_KCAL,
     designed,
   )
+  // The all-day steps slide follows "You rode", ahead of lifting.
+  if (recap.steps) slides.push(stepsSlide(recap, designed))
   if (
     recap.strength &&
     (recap.strength.hours >= 1 || recap.strength.calories > 0)
   )
     slides.push(liftingSlide(recap, designed))
-  if (recap.steps) slides.push(stepsSlide(recap, designed))
   if (recap.habits.streak > 0) slides.push(habitsSlide(recap, designed))
   if (recap.sleep) slides.push(sleepSlide(recap, designed))
   if (recap.heart) slides.push(heartSlide(recap, designed))
@@ -200,6 +204,8 @@ function introSlide(recap: Recap, designed: boolean): Slide {
     view: {
       kind: "intro",
       year: recap.year,
+      totalHours: hours,
+      totalDays: days,
       sports: recap.top.map((sport) => ({
         id: sport.id,
         name: sport.name,
@@ -386,6 +392,8 @@ function habitsSlide(recap: Recap, designed: boolean): Slide {
       : shortDate(habits.streakStart)
   const start =
     habits.usualStartHour != null ? formatHour(habits.usualStartHour) : null
+  const slot = startSlot(habits)
+  const lines = start ? startLines(slot, start) : null
   return {
     id: "habits",
     theme: "habits",
@@ -400,36 +408,94 @@ function habitsSlide(recap: Recap, designed: boolean): Slide {
       .filter(Boolean)
       .join(" · "),
     rows: [],
-    line:
-      start && habits.usualStartHour != null && habits.usualStartHour >= 19
-        ? designed
+    // Every deck gets the preview's shape: a start-time line, whatever the hour.
+    line: lines
+      ? designed
+        ? slot === "night"
           ? `Most of your workouts start after ${start}. Vampire mode activated.`
-          : pick(`${recap.year}:habits:${start}`, [
-            `Most of your workouts start after ${start}. The sun had already quit.`,
-            `After ${start} is when you actually show up. Daylight was a rumor you ignored.`,
-            `Your usual start is ${start}. The streetlights are your warm-up.`,
-            `Most of your workouts start after ${start}. Vampire mode activated.`,
-            `You aim at ${start}. Sunrise is a highlight reel you skip.`,
-            `${start} is go time. The late show is a workout.`,
-          ])
-        : `${habits.streak} days in a row${when ? `, ${when}` : ""}. The chain held.`,
+          : lines[0]
+        : pick(`${recap.year}:habits:${start}`, lines)
+      : `${habits.streak} days in a row. The chain held.`,
     view: {
       kind: "habits",
       streak: String(habits.streak),
       range: when ? `${when}, no days off` : "",
       calendar: habits.calendar,
+      // Always three stickers, so each lands in the same slot as the preview.
       stickers: [
-        start && habits.usualStartHour != null && habits.usualStartHour >= 19
-          ? "Night owl"
-          : start && habits.usualStartHour != null && habits.usualStartHour < 12
-            ? "Dawn patrol"
-            : habits.afternoonShare >= 0.5
-              ? "Afternoon"
-              : "",
-        habits.streakMonth ? `Peaked in ${habits.streakMonth}` : "",
-        habits.streak > 1 ? `${habits.streak}-day streak` : "",
-      ].filter(Boolean),
+        START_STICKER[slot],
+        `Peaked in ${habits.streakMonth || habits.busiestMonth || "the year"}`,
+        `${habits.streak}-day streak`,
+      ],
     },
+  }
+}
+
+type StartSlot = "night" | "dawn" | "morning" | "afternoon" | "evening"
+
+/** Short enough to sit in the first sticker without running into the second. */
+const START_STICKER: Record<StartSlot, string> = {
+  night: "Night owl",
+  dawn: "Dawn patrol",
+  morning: "Early bird",
+  afternoon: "Afternoon",
+  evening: "After work",
+}
+
+/** Buckets the usual start by the same rounded hour the slide prints. */
+export function startSlot(habits: Recap["habits"]): StartSlot {
+  if (habits.usualStartHour == null) {
+    if (habits.beforeNoonShare >= 0.5) return "morning"
+    return habits.afternoonShare >= 0.5 ? "afternoon" : "evening"
+  }
+  const hour = ((Math.round(habits.usualStartHour) % 24) + 24) % 24
+  if (hour >= 19 || hour < 5) return "night"
+  if (hour < 8) return "dawn"
+  if (hour < 12) return "morning"
+  if (hour < 17) return "afternoon"
+  return "evening"
+}
+
+/** Foot lines for each start slot, kept about as long as the preview's so they fit. */
+function startLines(slot: StartSlot, start: string): string[] {
+  switch (slot) {
+    case "night":
+      return [
+        `Most of your workouts start after ${start}. The sun had already quit.`,
+        `After ${start} is when you show up. Daylight is a rumor.`,
+        `Your usual start is ${start}. The streetlights are your warm-up.`,
+        `Most of your workouts start after ${start}. Vampire mode activated.`,
+        `You aim at ${start}. Sunrise is a highlight reel you skip.`,
+        `${start} is go time. The late show is a workout.`,
+      ]
+    case "dawn":
+      return [
+        `Most of your workouts start around ${start}. Roosters are jealous.`,
+        `Your usual start is ${start}. The sun shows up after you do.`,
+        `${start} is go time. Your alarm clock fears you.`,
+        `You lace up around ${start}. Sunrise is your cooldown.`,
+      ]
+    case "morning":
+      return [
+        `Most of your workouts start around ${start}. Coffee, then chaos.`,
+        `Your usual start is ${start}. Breakfast waits its turn.`,
+        `${start} is go time. The morning never stood a chance.`,
+        `You lace up around ${start}. Brunch is the finish line.`,
+      ]
+    case "afternoon":
+      return [
+        `Most of your workouts start around ${start}. Lunch break, weaponized.`,
+        `Your usual start is ${start}. The afternoon slump never found you.`,
+        `${start} is go time. Peak sun, peak effort.`,
+        `You lace up around ${start}. Naps are for other people.`,
+      ]
+    case "evening":
+      return [
+        `Most of your workouts start around ${start}. Clocked out, laced up.`,
+        `Your usual start is ${start}. The commute is your warm-up.`,
+        `${start} is go time. Happy hour, but make it cardio.`,
+        `You lace up around ${start}. Dinner can wait.`,
+      ]
   }
 }
 

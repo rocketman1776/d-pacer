@@ -227,6 +227,46 @@ describe("buildRecap", () => {
   })
 })
 
+describe("habits slide", () => {
+  const habitsAt = (hour: number) => {
+    const recap = buildRecap({
+      activities: [1, 2, 3, 4].map((day) => ({ ...run(day), start: new Date(2024, 0, day, hour, 0) })),
+      dailies: [],
+      sleeps: [],
+    })
+    return buildSlides(recap!).find((slide) => slide.id === "habits")
+  }
+
+  it("gives a real upload the preview's three stickers and a start-time line at any hour", () => {
+    const cases: [number, string, string][] = [
+      [6, "Dawn patrol", "6 AM"],
+      [10, "Early bird", "10 AM"],
+      [14, "Afternoon", "2 PM"],
+      [17, "After work", "5 PM"],
+      [21, "Night owl", "9 PM"],
+      [2, "Night owl", "2 AM"],
+    ]
+    for (const [hour, sticker, start] of cases) {
+      const habits = habitsAt(hour)
+      expect(habits?.view).toMatchObject({
+        kind: "habits",
+        stickers: [sticker, "Peaked in January", "4-day streak"],
+      })
+      expect(habits?.line).toContain(start)
+      expect(habits?.line.length).toBeLessThanOrEqual(66)
+    }
+  })
+
+  it("keeps the sample's stickers word for word", () => {
+    const habits = buildSlides(sampleRecap()!, { sample: true }).find((slide) => slide.id === "habits")
+    expect(habits?.view.kind === "habits" && habits.view.stickers).toEqual([
+      "Night owl",
+      expect.stringMatching(/^Peaked in /),
+      "47-day streak",
+    ])
+  })
+})
+
 describe("streakMonthName", () => {
   it("picks the month holding most of the streak", () => {
     expect(streakMonthName("2026-03-28", "2026-04-20")).toBe("April")

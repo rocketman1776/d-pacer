@@ -187,6 +187,36 @@ function seoPages(): Plugin {
   };
 }
 
+/**
+ * Cloudflare Web Analytics on every page the build writes: the planner, the recap, the copied legal and
+ * error pages (copies of the built index.html), and the static pace pages. A plain tag in each page's
+ * head, so a page counts even before or without its app script. Builds without a token get none.
+ */
+function cloudflareAnalytics(): Plugin {
+  let token = "";
+  const tag = () =>
+    `    <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${token}"}'></script>`;
+  const addTag = (html: string) =>
+    !token || html.includes("static.cloudflareinsights.com/beacon.min.js") ? html : html.replace("</head>", `${tag()}\n  </head>`);
+  return {
+    name: "cloudflare-analytics",
+    apply: "build",
+    configResolved(config) {
+      const value = config.env.VITE_CLOUDFLARE_ANALYTICS_TOKEN || process.env.VITE_CLOUDFLARE_ANALYTICS_TOKEN || "";
+      // The token goes inside an HTML attribute: accept only what Cloudflare issues.
+      token = /^[A-Za-z0-9]+$/.test(value) ? value : "";
+    },
+    transformIndexHtml: { order: "post", handler: addTag },
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type === "asset" && file.fileName.endsWith(".html") && typeof file.source === "string") {
+          file.source = addTag(file.source);
+        }
+      }
+    },
+  };
+}
+
 /** The live app is canonical at the site root; the beta copy must stay out of search results. */
 function channelSeoMeta(): Plugin {
   return {
@@ -210,7 +240,7 @@ const devHost = process.env.HOST || "localhost";
 
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
-  plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), legalPageFiles(), react(), tailwindcss()],
+  plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), cloudflareAnalytics(), legalPageFiles(), react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(projectRoot, "src"),

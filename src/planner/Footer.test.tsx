@@ -32,9 +32,13 @@ describe("Footer", () => {
     expect(html.replace(/<[^>]+>/g, "")).toContain("Need a quick pace? Try the 5K, 10K, half or marathon calculators.");
   });
 
-  it("hides the quick-pace line on beta", async () => {
+  it("shows the quick-pace line on beta, linking the live root pages", async () => {
     const html = await renderFooter(true);
-    expect(html).not.toContain("quick");
+    expect(html).toContain('<p class="quick">');
+    for (const href of ["/5k-pace-calculator/", "/10k-pace-calculator/", "/half-marathon-pace-calculator/", "/marathon-pace-calculator/"]) {
+      expect(html).toContain(`href="${href}"`);
+      expect(html).not.toContain("/beta" + href);
+    }
     expect(html).toContain("Yearly recap");
   });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { formatDelta, formatTime } from "../../lib/pace";
+import { formatDelta } from "../../lib/pace";
 import type { PlanView } from "../../lib/planView";
-import { WORD, classify, clockFor, paceText, splitName, splitNum, unitTitle } from "./format";
+import { WORD, barScale, classify, clockFor, paceText, splitName, splitNum, unitTitle, unitWord } from "./format";
 import { FlagIcon, LeftIcon, RightIcon } from "./icons";
 import PaceInput from "./PaceInput";
 
@@ -163,13 +163,7 @@ export default function PlanBars({
     pick(next, "bar");
   };
 
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const row of rows) {
-    lo = Math.min(lo, row.pace);
-    hi = Math.max(hi, row.pace);
-  }
-  const span = hi - lo;
+  const scale = barScale(rows.map((r) => r.pace), view.averageGoal);
   const row = rows[sel];
   const title = unitTitle(unit);
 
@@ -189,14 +183,14 @@ export default function PlanBars({
             <i aria-hidden="true" className="sw even" />
             On goal pace
           </span>
-          <span className="legend-note">{`Taller bar, slower ${labels.singular}`}</span>
+          <span className="legend-note">{`Taller bar, faster ${labels.singular}`}</span>
         </figcaption>
         <div className={`bars-frame${cue.left ? " more-left" : ""}${cue.right ? " more-right" : ""}`} id="bars-frame">
           <div className={`bars-scroll${reveal ? " grow" : ""}`} id="bars-scroll" onScroll={measure} ref={scrollRef}>
             <div aria-label={`${title} by ${labels.singular} bars. Use the arrow keys to move between ${labels.plural}.`} className="bars" role="group">
               {rows.map((r, i) => {
                 const cls = classify(r.pace, avg);
-                const h = span < 1 ? 62 : 28 + ((r.pace - lo) / span) * 72;
+                const h = scale.bar(r.pace);
                 const w = r.isPartial ? Math.max(30, r.distance * 100) : 100;
                 const on = i === sel;
                 return (
@@ -224,10 +218,17 @@ export default function PlanBars({
                       {r.isPartial && <FlagIcon />}
                       {splitNum(r)}
                     </span>
-                    <span className="bar-el num">{formatTime(r.elapsed)}</span>
+                    <span className="bar-el">{unitWord(unit)}</span>
                   </button>
                 );
               })}
+              {scale.goalLine != null && (
+                <div aria-hidden="true" className="goal-line">
+                  <div className="goal-at" data-goal-line style={{ height: `${scale.goalLine.toFixed(1)}%` }}>
+                    <span className="goal-tag num">{`Goal ${paceText(view.averageGoal)}/${unit}`}</span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

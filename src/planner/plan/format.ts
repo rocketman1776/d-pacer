@@ -42,3 +42,37 @@ export const WORD: Record<PaceClass, string> = {
   faster: "faster than goal pace",
   slower: "slower than goal pace",
 };
+
+/** Bar heights run from 28% to 88% of the track: the fastest pace is the tallest, and the top leaves room for the goal tag. */
+const BAR_MIN = 28;
+const BAR_MAX = 88;
+const BAR_FLAT = 62;
+
+/**
+ * Heights for the bar graph, as percent of the track. The scale covers every pace and the goal pace, so the
+ * goal line is always inside the chart (also when every bar equals goal). `goal` is null when there is none.
+ */
+export function barScale(paces: number[], goal: number) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const p of paces) {
+    lo = Math.min(lo, p);
+    hi = Math.max(hi, p);
+  }
+  if (goal > 0) {
+    lo = Math.min(lo, goal);
+    hi = Math.max(hi, goal);
+  }
+  const span = hi - lo;
+  const height = (pace: number) => (span < 1 ? BAR_FLAT : BAR_MIN + ((hi - pace) / span) * (BAR_MAX - BAR_MIN));
+  const goalLine = goal > 0 ? height(goal) : null;
+  // A bar read as "on goal pace" (within 1.5 s) is drawn on the goal line, so it never looks a few pixels off.
+  // Faster and slower bars keep their true heights, which are always strictly above or below the line.
+  const bar = (pace: number) => (goalLine !== null && classify(pace, goal) === "even" ? goalLine : height(pace));
+  return { height, bar, goalLine };
+}
+
+/** The word under a bar's number. */
+export function unitWord(unit: Unit) {
+  return unit === "mi" ? "mile" : "km";
+}

@@ -596,7 +596,12 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
 .ol .bars-frame::after { right: 0; background: linear-gradient(to left, var(--bg), transparent); }
 .ol .bars-frame.more-left::before, .ol .bars-frame.more-right::after { opacity: 1; }
 .ol .bars-cue { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--muted); }
-.ol .bars { display: flex; gap: 2px; height: 236px; min-width: min-content; }
+.ol .bars { position: relative; display: flex; gap: 2px; height: 236px; min-width: min-content; }
+/* The goal line sits over the bar tracks (20px label row above, 40px of number and unit below). */
+.ol .goal-line { position: absolute; left: 0; right: 0; top: 22px; bottom: 40px; pointer-events: none; z-index: 1; }
+.ol .goal-at { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1.5px dashed var(--ink); }
+/* Sticky so the tag stays at the left edge while the bars scroll; it sits just above the line. */
+.ol .goal-tag { position: sticky; left: 0; display: block; width: max-content; translate: 0 -100%; padding: 0 5px; border-radius: 4px 4px 4px 0; background: var(--ink); color: var(--bg); font-size: .6875rem; font-weight: 700; line-height: 16px; }
 .ol .bar {
   flex: 1 0 48px; min-width: 48px; display: grid; grid-template-rows: 20px minmax(0, 1fr) 22px 18px; justify-items: center;
   padding: 2px 0 0; border: 0; border-radius: 8px; background: none; font-size: .75rem; color: var(--muted);

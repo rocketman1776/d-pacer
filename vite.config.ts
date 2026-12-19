@@ -6,7 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { PAGE_TITLES, pageTitle, type PageTitleKey } from "./src/lib/pageTitles.ts";
-import { GOAL_PAGES, PAGES, SITE, calcScript, renderGoalPage, renderPage, renderRobots, renderSitemap, setLogos, themeScript } from "./scripts/seo-pages.mjs";
+import { GOAL_PAGES, PAGES, SITE, calcScript, renderGoalPage, renderPage, renderRobots, renderSitemap, setFont, setLogos, themeScript } from "./scripts/seo-pages.mjs";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
@@ -173,6 +173,11 @@ function seoPages(): Plugin {
         return `/${fileName}`;
       };
       setLogos({ light: logoUrl("dpacer-logo.webp"), dark: logoUrl("dpacer-logo-dark.webp") });
+      // Archivo, the planner's typeface, as a hashed file: the CSP allows fonts from 'self' only.
+      const fontSource = readFileSync(path.join(projectRoot, "node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2"));
+      const fontName = `assets/seo-archivo-${createHash("sha256").update(fontSource).digest("hex").slice(0, 8)}.woff2`;
+      this.emitFile({ type: "asset", fileName: fontName, source: fontSource });
+      setFont(`/${fontName}`);
       for (const page of PAGES) {
         this.emitFile({ type: "asset", fileName: `${page.slug}/index.html`, source: renderPage(page) });
       }

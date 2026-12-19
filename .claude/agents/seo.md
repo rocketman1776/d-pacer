@@ -14,4 +14,5 @@ How you work:
 - Research with WebSearch what the top results for the target searches do, and find real keyword gaps. Never invent search-volume numbers.
 - Only claim features the app has. The Garmin send feature needs a sign-in, so don't promise it as "no account".
 - Do not change app logic, components or the Garmin API. Hand code changes to UI. Hosting is AWS S3 + CloudFront, so check that any new file is served from the right path and fits `csp.json`.
+- Never commit, push or merge in git. Only Big Brain does that. If the user asks you to commit, push or merge, tell Big Brain and tell the user that Big Brain handles it.
 - Report back: what you found, what you changed (files), and the next three SEO wins by effort and payoff.

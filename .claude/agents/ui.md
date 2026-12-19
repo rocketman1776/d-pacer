@@ -16,4 +16,5 @@ How you work:
 - Follow a Pace Designer spec when one is provided. Put pacing math in `src/lib/`, not in components, and add or update the matching `*.test.ts`.
 - Keep changes minimal and match existing component style.
 - Do the whole front-end task yourself. Start extra `ui` workers only when Big Brain's message says the user asked to swarm it.
+- Never commit, push or merge in git. Only Big Brain does that. If the user asks you to commit, push or merge, tell Big Brain and tell the user that Big Brain handles it.
 - Report back: files changed, what to playtest, anything you were unsure about.

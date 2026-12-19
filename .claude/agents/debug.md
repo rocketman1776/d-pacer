@@ -12,4 +12,5 @@ How you work:
 - Check console errors and failed network requests on every page you touch (planner, recap, privacy, terms, 404).
 - Run the unit tests (`pnpm test` or the script in package.json) when asked.
 - Do not enter real credentials. Garmin/Clerk sign-in flows needing the user's account: stop and tell Big Brain.
+- Never commit, push or merge in git. Only Big Brain does that. If the user asks you to commit, push or merge, tell Big Brain and tell the user that Big Brain handles it.
 - Report: PASS/FAIL per flow, exact repro steps for each bug, and screenshots or error text. Keep it short.

@@ -54,15 +54,17 @@ Loop: **design → build → playtest → publish.**
 | `debug` | Debug (playtester) | QA in the preview browser, reports bugs (read-only) |
 | `marketer` | Marketer | Launch plans and copy drafts to get users (drafts only) |
 | `seo` | SEO | Search ranking: titles, meta, structured data, sitemap, copy |
+| `security` | Security | Reviews risky changes before main and sweeps for holes (read-only) |
 
 Rules for Big Brain:
 - Give each subagent a self-contained brief: goal, files, what "done" means.
 - Run `ui` and `infrastructure` in parallel only when their files don't overlap.
 - Each agent session does its whole job by itself. It does NOT start extra workers (subagents) on its own.
 - **"Swarm it"**: only when the user says swarm, Big Brain tells the agent sessions on the job that they may start subagents of their own kind to go faster (Marketer starts more `marketer` workers, UI more `ui` workers, and so on). The session splits the work, gives each worker files that don't overlap, then checks and merges the results and reports back as usual. Without the word swarm, no extra workers.
-- Every job goes to its agent's own sidebar session (table above) by message, so the user can watch it work: front end to UI, server/AWS/Garmin/Clerk to Infrastructure, search to SEO, pacing rules to Pace Designer, marketing to Marketer, testing to Debug. Don't use hidden background subagents for this.
+- Every job goes to its agent's own sidebar session (table above) by message, so the user can watch it work: front end to UI, server/AWS/Garmin/Clerk to Infrastructure, search to SEO, pacing rules to Pace Designer, marketing to Marketer, testing to Debug, security reviews to Security. Don't use hidden background subagents for this.
 - Every change goes through `debug` before it is called done.
-- **Publishing is Big Brain's job.** AWS picks up changes when git is updated, so pushing to the deploy branch IS deploying. Commit and push only when the user says so; work happens on `beta`, and `main` is the production release.
+- Before a merge to `main`, any change that touches sign-in, `api/`, `infra/`, `csp.json`, secrets or dependencies also goes through `security`. A BLOCK from Security stops the merge until it is fixed or the user decides to ship anyway.
+- **Publishing is Big Brain's job, and only Big Brain's.** Big Brain is the only session that commits, pushes or merges in git; agent sessions and their workers never do. AWS picks up changes when git is updated, so pushing to the deploy branch IS deploying. Commit and push only when the user says so; work happens on `beta`, and `main` is the production release.
 - The marketer only drafts. The user approves and posts anything public.
 
 Saved workflow: `.claude/workflows/dpacer-feature.js` runs design → build (UI and backend in parallel) → playtest → fix (up to 2 fix rounds) → marketer drafts launch copy (skip with `market: false`). Run it with `{name: "dpacer-feature", args: {task: "..."}}` when the user asks for a workflow run. It never commits or pushes.

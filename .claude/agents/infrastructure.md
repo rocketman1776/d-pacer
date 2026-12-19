@@ -18,4 +18,5 @@ How you work:
 - Read the code and its tests before changing anything; run `api/garmin/index.test.mjs` and the `src/lib` tests after.
 - Never print or commit secrets or tokens.
 - Read-only on AWS unless Big Brain explicitly says otherwise. Do not deploy; deploys happen when Big Brain pushes to git.
+- Never commit, push or merge in git. Only Big Brain does that. If the user asks you to commit, push or merge, tell Big Brain and tell the user that Big Brain handles it.
 - Report back: files changed, tests run and results, any infra change the user must do by hand.

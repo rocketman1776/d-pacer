@@ -8,6 +8,7 @@ import {
   manualPlan,
   segmentDistances,
   toUnits,
+  warmUpForPlan,
 } from "./pace";
 import { raceMeters, sanitizeState, type PlanState } from "./planState";
 
@@ -35,7 +36,7 @@ export function readWorkouts(metadata: Record<string, unknown> | null | undefine
       id,
       name,
       savedAt: typeof record.savedAt === "number" ? record.savedAt : 0,
-      state: sanitizeState(record.state),
+      state: { ...sanitizeState(record.state), unitOrigin: null },
     });
     if (workouts.length === MAX_SAVED_WORKOUTS) break;
   }
@@ -57,7 +58,9 @@ export function planFor(state: PlanState) {
           strategy: state.strategy,
           strength: state.strength,
           holdUnits: state.holdUnits,
-          warmUpSeconds: state.warmUpEnabled ? state.warmUpSeconds : undefined,
+          warmUpSeconds: state.warmUpEnabled
+            ? warmUpForPlan(state.warmUpSeconds, state.warmUpSet, totalUnits, goalSeconds)
+            : undefined,
         });
   return { plan, totalUnits };
 }
@@ -100,5 +103,10 @@ export function withWorkouts(
   metadata: Record<string, unknown> | null | undefined,
   workouts: SavedWorkout[],
 ): Record<string, unknown> {
-  return { ...(metadata ?? {}), [META_KEY]: workouts.slice(0, MAX_SAVED_WORKOUTS) };
+  // unitOrigin is a device-only undo aid; saved runs stay small for Clerk's metadata.
+  const saved = workouts.slice(0, MAX_SAVED_WORKOUTS).map((workout) => {
+    const { unitOrigin: _origin, ...state } = workout.state;
+    return { ...workout, state };
+  });
+  return { ...(metadata ?? {}), [META_KEY]: saved };
 }

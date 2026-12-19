@@ -21,19 +21,19 @@ import {
   STRATEGIES,
   UNIT_LABELS,
   checkpoints,
-  convertPace,
   formatDistance,
   formatTime,
   generatePlan,
   manualPlan,
   maxHoldUnits,
-  maxWarmUpSeconds,
-  resamplePaces,
+  warmUpForPlan,
+  warmUpRange,
   segmentDistances,
   toUnits,
 } from "./lib/pace";
 import {
   DEFAULT_STATE,
+  convertUnit,
   decodeState,
   encodeState,
   loadStoredState,
@@ -98,11 +98,7 @@ function Planner({
     setShareStatus("");
     setState((prev) => {
       const next = { ...prev, ...patch };
-      if (patch.unit && patch.unit !== prev.unit) {
-        next.targetPace = Math.round(convertPace(prev.targetPace, prev.unit, patch.unit));
-        next.warmUpSeconds = Math.round(convertPace(prev.warmUpSeconds, prev.unit, patch.unit));
-        next.manualPaces = resamplePaces(prev.manualPaces, prev.unit, patch.unit, raceMeters(prev));
-      }
+      if (patch.unit && patch.unit !== prev.unit) Object.assign(next, convertUnit(prev, patch.unit));
       if (patch.goalType && patch.goalType !== prev.goalType) {
         Object.assign(next, syncGoal(next, patch.goalType));
       }
@@ -145,7 +141,7 @@ function Planner({
             strategy: state.strategy,
             strength: state.strength,
             holdUnits: state.holdUnits,
-            warmUpSeconds: state.warmUpEnabled ? state.warmUpSeconds : undefined,
+            warmUpSeconds: state.warmUpEnabled ? warmUpForPlan(state.warmUpSeconds, state.warmUpSet, totalUnits, goalSeconds) : undefined,
           }),
     [
       isManual,
@@ -157,6 +153,7 @@ function Planner({
       state.holdUnits,
       state.warmUpEnabled,
       state.warmUpSeconds,
+      state.warmUpSet,
     ],
   );
   const planCheckpoints = useMemo(
@@ -170,7 +167,7 @@ function Planner({
       manualPaces: Array.from({ length: rows }, (_, i) => (i === index ? pace : (state.manualPaces[i] ?? null))),
     });
 
-  const warmUpActive = state.warmUpEnabled && !isManual && maxWarmUpSeconds(totalUnits, goalSeconds) > 0;
+  const warmUpActive = state.warmUpEnabled && !isManual && warmUpRange(totalUnits, goalSeconds) != null;
 
   const activeWorkout = workouts.find((workout) => workout.id === activeWorkoutId);
 

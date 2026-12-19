@@ -92,10 +92,55 @@ function accumulate(distances: number[], paces: number[]): Split[] {
   });
 }
 
-/** Longest warm-up, in seconds, that still leaves a runnable pace for the rest of the race. */
-export function maxWarmUpSeconds(totalUnits: number, goalSeconds: number) {
-  if (!(totalUnits > 1 + EPSILON) || !(goalSeconds > 0)) return 0;
-  return Math.max(0, Math.floor(goalSeconds - (totalUnits - 1)));
+export type WarmUpRange = {
+  /** Fastest allowed warm-up pace: the goal's average pace. */
+  min: number;
+  /** Slowest allowed warm-up pace, in whole seconds. */
+  max: number;
+  /** The goal's average pace, seconds per unit. */
+  goalPace: number;
+};
+
+/**
+ * Pace range for the warm-up (easy first) unit, in seconds per display unit.
+ * Pace Designer's rule (DPA-4): offered only for races of 3 units or more with a goal.
+ * With N units and goal pace P, the slowest is floor(P × (1 + min(20%, 3% × (N − 1)))):
+ * the easy unit is never more than 20% slower than goal pace, and the rest of the race
+ * never has to average more than 3% faster than it. The fastest is P itself.
+ */
+export function warmUpRange(totalUnits: number, goalSeconds: number): WarmUpRange | null {
+  if (!(totalUnits >= 3 - EPSILON) || !(goalSeconds > 0)) return null;
+  const goalPace = goalSeconds / totalUnits;
+  const slowdown = Math.min(0.2, 0.03 * (totalUnits - 1));
+  return { min: goalPace, max: Math.floor(goalPace * (1 + slowdown)), goalPace };
+}
+
+/** The warm-up pace the plan uses: the saved pace held inside the range. */
+export function clampWarmUp(seconds: number, range: WarmUpRange) {
+  return Math.min(range.max, Math.max(range.min, seconds));
+}
+
+/** Warm-up pace when it's turned on with no value of its own: 10% slower than goal pace, capped. */
+export function defaultWarmUp(range: WarmUpRange) {
+  return Math.min(Math.round(range.goalPace * 1.1), range.max);
+}
+
+/**
+ * The warm-up as the planner shows and uses it, or null when it isn't offered.
+ * `seconds` is the pace in the field: what the runner typed (`set`), or else the default.
+ * `plan` is that pace held inside the range, and `limit` says which end held it.
+ */
+export function warmUpField(saved: number, set: boolean, totalUnits: number, goalSeconds: number) {
+  const range = warmUpRange(totalUnits, goalSeconds);
+  if (!range) return null;
+  const seconds = set ? saved : defaultWarmUp(range);
+  const limit: "capped" | "floored" | null = seconds > range.max ? "capped" : seconds < range.min ? "floored" : null;
+  return { range, seconds, plan: clampWarmUp(seconds, range), limit };
+}
+
+/** The warm-up pace to hand to generatePlan (which holds it inside the range). */
+export function warmUpForPlan(saved: number, set: boolean, totalUnits: number, goalSeconds: number) {
+  return warmUpField(saved, set, totalUnits, goalSeconds)?.seconds ?? saved;
 }
 
 export function generatePlan({
@@ -121,11 +166,12 @@ export function generatePlan({
   const intensity = strength / 100;
   const hold = Math.max(1, Math.min(holdUnits, maxHoldUnits(totalUnits)));
   const warmUpDistance = distances[0];
-  const warmUpLimit = maxWarmUpSeconds(totalUnits, goalSeconds);
+  const range = warmUpRange(totalUnits, goalSeconds);
   const useWarmUp =
-    warmUpSeconds != null && warmUpSeconds > 0 && warmUpLimit > 0 && warmUpDistance >= 1 - EPSILON;
+    warmUpSeconds != null && warmUpSeconds > 0 && range != null && warmUpDistance >= 1 - EPSILON;
 
-  const lockedTime = useWarmUp ? Math.min(warmUpSeconds * warmUpDistance, warmUpLimit) : 0;
+  // The saved pace is kept as typed; the plan holds it inside the allowed range.
+  const lockedTime = useWarmUp ? clampWarmUp(warmUpSeconds, range) * warmUpDistance : 0;
   const freeDistances = useWarmUp ? distances.slice(1) : distances;
   const freeUnits = totalUnits - (useWarmUp ? warmUpDistance : 0);
   const freeGoal = goalSeconds - lockedTime;
@@ -212,17 +258,30 @@ export function checkpoints(
  * Carry manual paces across a unit or distance change: each new segment takes the
  * pace of the old segment covering its midpoint, converted to the new unit.
  */
+/**
+ * For each split in `toUnit`, the index of the `fromUnit` split it takes its pace from
+ * (the one under its midpoint). A split past the end of a short list (`count` splits)
+ * has no source: it stays blank and uses the fallback pace, like the splits it lies under.
+ */
+export function resampleSources(count: number, fromUnit: Unit, toUnit: Unit, totalMeters: number): (number | null)[] {
+  const distances = segmentDistances(toUnits(totalMeters, toUnit));
+  const lastFromSplit = Math.max(0, segmentDistances(toUnits(totalMeters, fromUnit)).length - 1);
+  return distances.map((distance, index) => {
+    const midpointMeters = (index + distance / 2) * UNIT_METERS[toUnit];
+    // The race's last split can end past its midpoint's unit when the units don't line up.
+    const source = Math.min(Math.floor(midpointMeters / UNIT_METERS[fromUnit]), lastFromSplit);
+    return source < count ? source : null;
+  });
+}
+
 export function resamplePaces(
   paces: (number | null)[],
   fromUnit: Unit,
   toUnit: Unit,
   totalMeters: number,
 ): (number | null)[] {
-  const distances = segmentDistances(toUnits(totalMeters, toUnit));
-  return distances.map((distance, index) => {
-    const midpointMeters = (index + distance / 2) * UNIT_METERS[toUnit];
-    const oldIndex = Math.floor(midpointMeters / UNIT_METERS[fromUnit]);
-    const old = paces[Math.min(oldIndex, paces.length - 1)];
+  return resampleSources(paces.length, fromUnit, toUnit, totalMeters).map((source) => {
+    const old = source == null ? null : paces[source];
     return old == null ? null : Math.round(convertPace(old, fromUnit, toUnit));
   });
 }

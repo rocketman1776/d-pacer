@@ -44,6 +44,20 @@ export function speedRange(pace: number, unit: Unit, windowSeconds = PACE_WINDOW
   };
 }
 
+/**
+ * Speed range in m/s for a step sent to the watch, slow end first. The slow end is the pace
+ * plus the window, and the fast end is set so the middle of the range is exactly the step's
+ * speed: Garmin times a step at that middle speed, so the steps add up to the plan's finish.
+ * (speedRange's pace-symmetric window puts the middle a little fast.)
+ */
+export function centeredSpeedRange(pace: number, unit: Unit, windowSeconds = PACE_WINDOW_SECONDS) {
+  const meters = UNIT_METERS[unit];
+  const speed = meters / pace;
+  const halfWidth = Math.min(speed - meters / (pace + windowSeconds), speed / 2);
+  const round = (value: number) => Math.round(value * 1e6) / 1e6;
+  return { low: round(speed - halfWidth), high: round(speed + halfWidth) };
+}
+
 export function stepName(step: WorkoutStep, unit: Unit) {
   return `${formatDistance(step.startUnits)}-${formatDistance(step.endUnits)} ${unit}`;
 }

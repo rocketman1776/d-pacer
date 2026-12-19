@@ -15,6 +15,7 @@ export function IntegerField({
   pad = 2,
   maxLength = 2,
   className,
+  describedBy,
   onChange,
 }: {
   label: string;
@@ -23,6 +24,8 @@ export function IntegerField({
   pad?: number;
   maxLength?: number;
   className?: string;
+  /** Ids of elements that describe the field (aria-describedby). */
+  describedBy?: string;
   onChange: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -30,6 +33,7 @@ export function IntegerField({
 
   return (
     <input
+      aria-describedby={describedBy}
       aria-label={label}
       autoComplete="off"
       className={className}
@@ -79,16 +83,24 @@ export function TimeField({
   );
 }
 
+/** A pace with its minutes replaced, keeping its seconds. */
+export const withMinutes = (seconds: number, minutes: number) => minutes * 60 + (Math.max(0, Math.round(seconds)) % 60);
+/** A pace with its seconds replaced, keeping its minutes. */
+export const withSeconds = (seconds: number, next: number) => Math.floor(Math.max(0, Math.round(seconds)) / 60) * 60 + next;
+
 export function PaceInput({
   seconds,
   onChange,
   label = "Pace",
   compact = false,
+  describedBy,
 }: {
   seconds: number;
   onChange: (seconds: number) => void;
   label?: string;
   compact?: boolean;
+  /** Ids of elements that describe both boxes (aria-describedby). */
+  describedBy?: string;
 }) {
   const whole = Math.max(0, Math.round(seconds));
   const minutes = Math.floor(whole / 60);
@@ -97,17 +109,19 @@ export function PaceInput({
   return (
     <div aria-label={label} className={`pace-input ${compact ? "compact" : ""}`} role="group">
       <IntegerField
+        describedBy={describedBy}
         label={`${label} minutes`}
         max={99}
         value={minutes}
-        onChange={(next) => onChange(next * 60 + remainder)}
+        onChange={(next) => onChange(withMinutes(whole, next))}
       />
       <span aria-hidden="true">:</span>
       <IntegerField
+        describedBy={describedBy}
         label={`${label} seconds`}
         max={59}
         value={remainder}
-        onChange={(next) => onChange(minutes * 60 + next)}
+        onChange={(next) => onChange(withSeconds(whole, next))}
       />
     </div>
   );

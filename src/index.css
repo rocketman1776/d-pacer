@@ -657,6 +657,12 @@ input::-webkit-inner-spin-button { appearance: none; }
 }
 
 .warm-up-entry > span { color: #031e4d; font-size: 11px; font-weight: 750; }
+.warm-up-note { margin: 8px 0 0; color: #52677a; font-size: 12px; line-height: 1.4; }
+.warm-up-note:empty { margin: 0; }
+.warm-up-note strong { color: #031e4d; font-weight: 750; }
+/* The typed pace the plan doesn't use: readable (4.8:1) but clearly lighter than the bold navy plan pace. */
+.warm-up-entry.is-held .pace-input input,
+.warm-up-entry.is-held .pace-input > span { color: #5b6d7e; }
 
 
 .plan-section {
@@ -1411,6 +1417,10 @@ input::-webkit-inner-spin-button { appearance: none; }
 .dark .warm-up-toggle span span { color: #a0a0a0; }
 .dark .warm-up-switch { background: #3a3a3a; }
 .dark .warm-up-entry > span { color: #fff; }
+.dark .warm-up-note { color: #a0a0a0; }
+.dark .warm-up-note strong { color: #f75f20; }
+.dark .warm-up-entry.is-held .pace-input input,
+.dark .warm-up-entry.is-held .pace-input > span { color: #8f8f8f; }
 .dark .warm-up-entry .pace-input input,
 .dark .warm-up-entry .pace-input > span,
 .dark .warm-up-pace,

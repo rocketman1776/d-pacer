@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   checkpoints,
+  clampWarmUp,
   convertPace,
+  defaultWarmUp,
+  warmUpField,
+  warmUpForPlan,
+  warmUpRange,
   elapsedAt,
   formatDelta,
   formatDistance,
@@ -115,10 +120,10 @@ describe("generatePlan", () => {
       strategy,
       strength: 6,
       holdUnits: 2,
-      warmUpSeconds: 720,
+      warmUpSeconds: 590,
     });
     expect(easy[0].pace).toBeCloseTo(560, 6);
-    expect(long[0].pace).toBeCloseTo(720, 6);
+    expect(long[0].pace).toBeCloseTo(590, 6);
     expect(easy.at(-1)!.elapsed).toBeCloseTo(5000, 6);
     expect(long.at(-1)!.elapsed).toBeCloseTo(5000, 6);
     expect(long[1].pace).toBeLessThan(easy[1].pace);
@@ -213,5 +218,101 @@ describe("formatting", () => {
   it("formats race distances", () => {
     expect(formatDistance(toUnits(21097.5, "mi"))).toBe("13.1");
     expect(formatDistance(5)).toBe("5");
+  });
+});
+
+describe("warm-up mile (DPA-4)", () => {
+  const strategies: Strategy[] = ["even", "negative", "positive", "progression"];
+  const RACE_METERS = { "5K": 5000, Half: 21097.5, Marathon: 42195 } as const;
+  const pace = (text: string) => {
+    const [m, sec] = text.split(":").map(Number);
+    return m * 60 + sec;
+  };
+  // Pace Designer's worked examples: goal pace, slowest warm-up, rest at that pace, default.
+  const table: [keyof typeof RACE_METERS, number, "mi" | "km", string, string, string, string][] = [
+    ["5K", 1200, "mi", "6:26", "6:50", "6:15", "6:50"],
+    ["5K", 1530, "mi", "8:12", "8:43", "7:58", "8:43"],
+    ["Half", 6300, "mi", "8:01", "9:36", "7:53", "8:49"],
+    ["Marathon", 12600, "mi", "8:01", "9:36", "7:57", "8:49"],
+    ["5K", 1200, "km", "4:00", "4:28", "3:53", "4:24"],
+    ["5K", 1530, "km", "5:06", "5:42", "4:57", "5:37"],
+    ["Half", 6300, "km", "4:59", "5:58", "4:56", "5:28"],
+    ["Marathon", 12600, "km", "4:59", "5:58", "4:57", "5:28"],
+  ];
+
+  it.each(table)("%s in %i s (%s): P %s, max %s, rest %s, default %s", (race, goal, unit, p, max, rest, def) => {
+    const units = toUnits(RACE_METERS[race], unit);
+    const range = warmUpRange(units, goal)!;
+    expect(formatTime(range.goalPace)).toBe(p);
+    expect(formatTime(range.max)).toBe(max);
+    expect(formatTime(defaultWarmUp(range))).toBe(def);
+
+    // Typing 99:59 holds the warm-up at the cap.
+    const plan = generatePlan({ totalUnits: units, goalSeconds: goal, strategy: "even", strength: 5, holdUnits: 1, warmUpSeconds: 5999 });
+    expect(plan[0].pace).toBe(pace(max));
+    const restPace = (goal - plan[0].pace) / (units - 1);
+    expect(formatTime(restPace)).toBe(rest);
+    expect(plan.at(-1)!.elapsed).toBeCloseTo(goal, 6);
+    expect(restPace).toBeGreaterThanOrEqual(0.97 * range.goalPace);
+    expect(plan[0].pace).toBeLessThanOrEqual(1.2 * range.goalPace);
+  });
+
+  it.each(table.flatMap(([race, goal, unit]) => strategies.map((s) => [race, goal, unit, s] as const)))(
+    "%s in %i s (%s), %s: splits add up to the goal at every warm-up pace",
+    (race, goal, unit, strategy) => {
+      const units = toUnits(RACE_METERS[race], unit);
+      const range = warmUpRange(units, goal)!;
+      for (const warm of [1, range.goalPace, defaultWarmUp(range), range.max, 5999]) {
+        const plan = generatePlan({ totalUnits: units, goalSeconds: goal, strategy, strength: 6, holdUnits: 2, warmUpSeconds: warm });
+        expect(plan.at(-1)!.elapsed).toBeCloseTo(goal, 6);
+        const restAverage = (goal - plan[0].pace) / (units - 1);
+        expect(restAverage).toBeGreaterThanOrEqual(0.97 * range.goalPace - 1e-9);
+        expect(plan[0].pace).toBeGreaterThanOrEqual(range.goalPace - 1e-9);
+        expect(plan[0].pace).toBeLessThanOrEqual(1.2 * range.goalPace);
+      }
+    },
+  );
+
+  it("is not offered below 3 units or without a goal", () => {
+    expect(warmUpRange(toUnits(1.5 * 1609.344, "mi"), 900)).toBeNull();
+    expect(warmUpRange(toUnits(1.5 * 1609.344, "km"), 900)).toBeNull(); // 2.41 km
+    expect(warmUpRange(2, 900)).toBeNull(); // a 2 mi race in miles...
+    expect(warmUpRange(toUnits(2 * 1609.344, "km"), 900)).not.toBeNull(); // ...is 3.22 km
+    expect(warmUpRange(3, 900)).not.toBeNull();
+    expect(warmUpRange(10, 0)).toBeNull();
+    // Below 3 units the saved warm-up pace is ignored by the plan.
+    const plan = generatePlan({ totalUnits: 2, goalSeconds: 900, strategy: "even", strength: 5, holdUnits: 1, warmUpSeconds: 600 });
+    expect(plan.map((split) => split.pace)).toEqual([450, 450]);
+  });
+
+  it("uses the typed pace again once the goal allows it", () => {
+    const units = toUnits(5000, "km");
+    const typed = 320; // capped at 4:28 for a 20:00 5K, inside the 5:36 cap for 25:00
+    const tight = generatePlan({ totalUnits: units, goalSeconds: 1200, strategy: "even", strength: 5, holdUnits: 1, warmUpSeconds: typed });
+    expect(tight[0].pace).toBe(warmUpRange(units, 1200)!.max);
+    const loose = generatePlan({ totalUnits: units, goalSeconds: 1500, strategy: "even", strength: 5, holdUnits: 1, warmUpSeconds: typed });
+    expect(loose[0].pace).toBe(typed);
+    expect(loose.at(-1)!.elapsed).toBeCloseTo(1500, 6);
+  });
+
+  it("plans an unset warm-up at the default, and a typed one as typed", () => {
+    const units = toUnits(21097.5, "mi");
+    const unset = warmUpField(600, false, units, 6300)!;
+    expect(formatTime(unset.seconds)).toBe("8:49");
+    expect(unset.limit).toBeNull();
+    expect(warmUpForPlan(373, false, toUnits(21097.5, "km"), 6300)).toBe(328); // 5:28
+    // A typed 10:00 is a real pace, never "unset".
+    expect(warmUpField(600, true, toUnits(42195, "mi"), 14160)!.plan).toBe(600);
+    expect(warmUpField(5999, true, units, 6300)!.limit).toBe("capped");
+    expect(warmUpField(60, true, units, 6300)!.limit).toBe("floored");
+    expect(warmUpField(600, true, 2, 900)).toBeNull();
+    expect(warmUpForPlan(600, true, 2, 900)).toBe(600);
+  });
+
+  it("clamps into the range", () => {
+    const range = warmUpRange(toUnits(5000, "mi"), 1200)!;
+    expect(clampWarmUp(5999, range)).toBe(range.max);
+    expect(clampWarmUp(300, range)).toBe(range.goalPace);
+    expect(clampWarmUp(400, range)).toBe(400);
   });
 });

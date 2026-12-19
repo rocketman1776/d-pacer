@@ -1,4 +1,6 @@
-import { MAX_STRENGTH, MIN_STRENGTH, STRATEGIES, UNIT_LABELS, maxWarmUpSeconds } from "../lib/pace";
+import { MAX_STRENGTH, MIN_STRENGTH, STRATEGIES, UNIT_LABELS, formatTime, warmUpField } from "../lib/pace";
+import { useId } from "react";
+import { MAX_PACE_SECONDS } from "../lib/planState";
 import type { PlanState } from "../lib/planState";
 import { PaceInput } from "./fields";
 import SectionTitle from "./SectionTitle";
@@ -21,10 +23,23 @@ export default function StrategySection({
   const { strategy, strength, unit, warmUpEnabled } = state;
   const hold = Math.min(state.holdUnits, maxHold);
   const unitLabel = UNIT_LABELS[unit];
-  const warmUpLimit = maxWarmUpSeconds(totalUnits, goalSeconds);
-  const warmUpSeconds = Math.min(state.warmUpSeconds, warmUpLimit || state.warmUpSeconds);
+  // The field holds the pace as typed (minutes and seconds are built from it, so nothing
+  // typed is lost between the two boxes). The plan holds it inside the range; the note says so.
+  const warmUp = warmUpField(state.warmUpSeconds, state.warmUpSet, totalUnits, goalSeconds);
+  const warmUpSeconds = warmUp ? warmUp.seconds : state.warmUpSeconds;
+  // When the plan holds the typed pace, the plan's pace is the bold one and the typed digits dim.
+  const held = warmUp?.limit != null;
+  const warmUpLabelId = useId();
+  const warmUpNoteId = useId();
+  const planPace = warmUp ? <strong>{`${formatTime(warmUp.plan)} /${unitLabel.short}`}</strong> : null;
+  const warmUpNote =
+    warmUp?.limit === "capped" ? (
+      <>Capped at {planPace} so the rest of your race stays close to goal pace.</>
+    ) : warmUp?.limit === "floored" ? (
+      <>A warm-up {unitLabel.singular} can't be faster than your goal pace ({planPace}).</>
+    ) : null;
   const showStrength = strategy !== "even";
-  const showWarmUp = warmUpLimit > 0;
+  const showWarmUp = warmUp != null;
 
   return (
     <section aria-labelledby="strategy-heading" className="flow-section">
@@ -107,14 +122,22 @@ export default function StrategySection({
               <span aria-hidden="true" className="warm-up-switch" />
             </button>
             {warmUpEnabled && (
-              <div className="warm-up-entry">
-                <span>This {unitLabel.singular}</span>
+              <div className={`warm-up-entry${held ? " is-held" : ""}`}>
+                <span id={warmUpLabelId}>{held ? "You typed" : `This ${unitLabel.singular}`}</span>
                 <PaceInput
                   label={`Warm-up ${unitLabel.singular}`}
+                  describedBy={`${warmUpLabelId} ${warmUpNoteId}`}
                   seconds={warmUpSeconds}
-                  onChange={(seconds) => update({ warmUpSeconds: Math.min(warmUpLimit, Math.max(1, Math.round(seconds))) })}
+                  onChange={(seconds) =>
+                    update({ warmUpSeconds: Math.min(MAX_PACE_SECONDS, Math.max(1, Math.round(seconds))), warmUpSet: true })
+                  }
                 />
               </div>
+            )}
+            {warmUpEnabled && (
+              <p aria-live="polite" className="warm-up-note" id={warmUpNoteId}>
+                {warmUpNote}
+              </p>
             )}
           </div>
         )}

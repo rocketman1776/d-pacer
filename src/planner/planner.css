@@ -210,15 +210,18 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
   padding: 0;
   margin: 0;
   border: 0;
+  /* The line thickens on focus (0.06em → 0.1em) into room the padding keeps, so focus and blur never
+     reflow the sentence (DPA-7). The empty goal's dashes thicken the same way. */
   border-bottom: 0.06em solid var(--orange);
+  padding-bottom: 0.04em;
   border-radius: 0;
   background: transparent;
   color: var(--num);
   caret-color: var(--orange);
   cursor: pointer;
-  transition: border-bottom-width .15s;
+  transition: border-bottom-width .15s, padding-bottom .15s;
 }
-.ol .goal:focus { outline: none; border-bottom-width: 0.1em; cursor: text; }
+.ol .goal:focus { outline: none; border-bottom-width: 0.1em; padding-bottom: 0; cursor: text; }
 .ol .goal:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px; }
 .ol .goal::placeholder { color: var(--muted); font-weight: 600; opacity: 1; }
 .ol .goal-wrap.is-empty .goal { border-bottom-style: dashed; border-bottom-color: var(--line-ui); }
@@ -246,7 +249,10 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
 .ol .tuner { margin: 18px 0 0; }
 .ol .tuner.is-entering { animation: tuner-in .3s cubic-bezier(.2,.7,.2,1) both; }
 .ol .tuner.is-leaving { animation: tuner-out .2s ease-in both; }
-@keyframes tuner-in { from { opacity: 0; transform: translateY(-10px); clip-path: inset(0 0 100% 0); } to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); } }
+/* Only the title and the ruler drop in; the buttons and tiles fade in where they'll stay, so an early tap lands. */
+.ol .tuner.is-entering .tuner-title, .ol .tuner.is-entering .ruler { animation: tuner-drop .3s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes tuner-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tuner-drop { from { transform: translateY(-10px); } to { transform: none; } }
 @keyframes tuner-out { from { opacity: 1; } to { opacity: 0; transform: translateY(-6px); } }
 .ol .tuner-title { margin: 0 0 8px; font-weight: 600; font-size: var(--fs-sm); }
 .ol .tuner-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 8px; }
@@ -254,6 +260,14 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
 .ol .tuner-done { flex: none; }
 .ol .tuner-btns { display: flex; gap: 6px; flex: none; }
 .ol .tuner-type { display: none; }
+/* Total time / Average pace: the same switch as "in" / "averaging" in the sentence (DPA-7). */
+.ol .tuner-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.ol .tuner-mode {
+  min-height: 48px; padding: 10px 12px; border: 1.5px solid var(--line-ui); border-radius: 12px;
+  background: var(--paper); color: var(--ink); font-weight: 600; text-align: center;
+}
+.ol .tuner-mode:hover { background: var(--tint); }
+.ol .tuner-mode[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .ol .tuner.is-touch .tuner-type { display: inline-flex; }
 .ol .ruler { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; border: 1.5px solid var(--ink); border-radius: 14px; overflow: hidden; background: var(--paper); }
 .ol .ruler-step { width: 44px; height: 124px; border: 0; background: var(--tint); display: grid; place-items: center; color: var(--ink); }

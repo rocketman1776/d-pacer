@@ -3,6 +3,7 @@ import { readout, parseGoalTime, parsePace, type GoalParse } from "../../lib/goa
 import { MAX_DISTANCE, MIN_DISTANCE, UNIT_METERS, formatPace, formatTime } from "../../lib/pace";
 import { MAX_GOAL_SECONDS, MAX_PACE_SECONDS, formatCustomDistance, type PlanState } from "../../lib/planState";
 import type { PlanView } from "../../lib/planView";
+import { typicalGoal } from "../../lib/typicalGoal";
 
 /** A pace (or any short time) as m:ss, up to 99:59. */
 export const fp = formatPace;
@@ -177,11 +178,20 @@ export function rulerTicks(spec: RulerSpec, totalUnits: number): { width: number
   return { width, ticks };
 }
 
-/** Where the needle sits with no drag going on: the goal, held to the ruler's ends, or the middle with no goal. */
-export function rulerRest(spec: RulerSpec, current: number) {
-  return current > 0
-    ? Math.max(spec.min, Math.min(spec.max, current))
-    : Math.round((spec.min + spec.max) / 2 / spec.label) * spec.label;
+/**
+ * Where the needle sits with no drag going on: the goal, held to the ruler's ends. With no goal, the
+ * suggested start (`start`, see typicalGoal), or the middle of the ruler if there is none.
+ */
+export function rulerRest(spec: RulerSpec, current: number, start = 0) {
+  const clamp = (value: number) => Math.max(spec.min, Math.min(spec.max, value));
+  if (current > 0) return clamp(current);
+  if (start > 0) return clamp(Math.round(start / spec.step) * spec.step);
+  return Math.round((spec.min + spec.max) / 2 / spec.label) * spec.label;
+}
+
+/** The ruler's suggested start for this plan's mode and distance (DPA-7). Only the ruler shows it. */
+export function rulerStart(state: PlanState) {
+  return typicalGoal(state);
 }
 
 /** "slow" or "fast" when the goal is past that end of the ruler, else "". */
@@ -203,7 +213,10 @@ export function blockedMove(spec: RulerSpec, current: number, value: number, dir
 export function rulerValueText(state: PlanState, view: PlanView, spec: RulerSpec) {
   const pace = spec.mode === "pace";
   const current = pace ? state.targetPace : view.goalSeconds;
-  if (!(current > 0)) return "No goal yet";
+  if (!(current > 0)) {
+    const start = rulerRest(spec, 0, rulerStart(state));
+    return `Suggested start ${pace ? `${spokenPace(start)} per ${view.labels.singular}` : spoken(start)}, no goal set`;
+  }
   const end = pastEnd(spec, current);
   const past = end ? `, past the ${end} end of the ruler` : "";
   const unit = view.labels.singular;
@@ -220,8 +233,12 @@ export function tunerHelp(state: PlanState, view: PlanView, spec: RulerSpec, tou
   const past = end
     ? `Your goal is past the ${end} end of the ruler, so only ${end === "slow" ? "faster" : "slower"} moves bring it back. `
     : "";
+  const start = current > 0 ? 0 : rulerRest(spec, 0, rulerStart(state));
+  const suggested = start
+    ? `Suggested start ${pace ? `${fp(start)} /${view.labels.short}` : goalTime(start)}, no goal set yet. `
+    : "";
   const how = touch ? "Drag the ruler or tap minus and plus." : "Drag the ruler or use the arrow keys.";
   const order = pace ? "Pace on top, finish time underneath." : `Finish time on top, pace per ${view.labels.singular} underneath.`;
   const type = touch ? "Or tap Type it." : `You can also type in the ${pace ? "pace" : "time"}.`;
-  return `${past}${how} ${order} ${type}`;
+  return `${past}${suggested}${how} ${order} ${type}`;
 }

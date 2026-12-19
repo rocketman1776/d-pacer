@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import type { PlanState } from "../../lib/planState";
 import type { PlanView } from "../../lib/planView";
-import { blockedMove, rulerRest, rulerSpec, rulerTicks, rulerValueText, tunerHelp, type RulerSpec } from "./words";
+import { holdHeight } from "./hold";
+import { blockedMove, rulerRest, rulerSpec, rulerStart, rulerTicks, rulerValueText, tunerHelp, type RulerSpec } from "./words";
 
 export const reducedMotion = () =>
   typeof window !== "undefined" &&
@@ -50,6 +51,8 @@ export interface TunerProps {
   touch: boolean;
   /** A new goal from the ruler, in seconds (a pace in pace mode). */
   onSet: (seconds: number) => void;
+  /** A tile picked: the same switch as tapping "in" or "averaging" in the sentence. */
+  onMode: (goalType: PlanState["goalType"]) => void;
   onDragChange: (dragging: boolean) => void;
   onType: () => void;
   onDone: () => void;
@@ -60,7 +63,7 @@ export interface TunerProps {
 type Phase = "hidden" | "entering" | "shown" | "leaving";
 
 /** Dial's ruler, slid in under the sentence. Stays in the page (hidden) so #tuner-help can describe the goal. */
-export default function Tuner({ state, view, open, touch, onSet, onDragChange, onType, onDone, onKeyDown, boxRef }: TunerProps) {
+export default function Tuner({ state, view, open, touch, onSet, onMode, onDragChange, onType, onDone, onKeyDown, boxRef }: TunerProps) {
   const [phase, setPhase] = useState<Phase>(open ? "shown" : "hidden");
   const spec = useMemo(
     () => (view.hasDistance ? rulerSpec(state, view) : null),
@@ -96,6 +99,27 @@ export default function Tuner({ state, view, open, touch, onSet, onDragChange, o
 
   // The ruler is drawn while open, and while it slides away.
   const visible = (open || phase !== "hidden") && spec != null;
+
+  // While the ruler is open the help text never gets shorter, so a line leaving it ("Suggested start…" after
+  // the first move) doesn't move the tiles under it. A new window width measures afresh.
+  const helpRef = useRef<HTMLParagraphElement>(null);
+  const helpHold = useRef({ tallest: 0, width: 0 });
+  useLayoutEffect(() => {
+    const el = helpRef.current;
+    if (!el) return;
+    const h = helpHold.current;
+    el.style.removeProperty("min-height");
+    if (!open || !visible) {
+      h.tallest = 0;
+      return;
+    }
+    if (h.width !== window.innerWidth) {
+      h.width = window.innerWidth;
+      h.tallest = 0;
+    }
+    h.tallest = holdHeight(h.tallest, el.getBoundingClientRect().height);
+    el.style.minHeight = `${h.tallest}px`;
+  });
   const pace = state.goalType === "pace";
   const className = [
     "tuner",
@@ -123,7 +147,7 @@ export default function Tuner({ state, view, open, touch, onSet, onDragChange, o
         {visible && spec && <Ruler state={state} view={view} spec={spec} onSet={onSet} onDragChange={onDragChange} />}
       </div>
       <div className="tuner-foot">
-        <p className="ruler-caption" id="tuner-help">
+        <p className="ruler-caption" id="tuner-help" ref={helpRef}>
           {spec ? tunerHelp(state, view, spec, touch) : ""}
         </p>
         <div className="tuner-btns">
@@ -134,6 +158,26 @@ export default function Tuner({ state, view, open, touch, onSet, onDragChange, o
             Done
           </button>
         </div>
+      </div>
+      <div className="tuner-modes" role="group" aria-label="Set the goal as">
+        <button
+          className="tuner-mode"
+          id="mode-finish"
+          type="button"
+          aria-pressed={!pace}
+          onClick={() => pace && onMode("finish")}
+        >
+          Total time
+        </button>
+        <button
+          className="tuner-mode"
+          id="mode-pace"
+          type="button"
+          aria-pressed={pace}
+          onClick={() => !pace && onMode("pace")}
+        >
+          Average pace
+        </button>
       </div>
     </div>
   );
@@ -152,10 +196,12 @@ function Ruler({ state, view, spec, onSet, onDragChange }: RulerProps) {
   const pace = spec.mode === "pace";
   const current = pace ? state.targetPace : view.goalSeconds;
   const has = current > 0;
+  // With no goal the needle starts at a typical time for the distance; the goal stays empty until a move.
+  const start = has ? 0 : rulerStart(state);
   const viewRef = useRef<HTMLDivElement>(null);
   const tapeRef = useRef<HTMLDivElement>(null);
   // Drag state lives here, not in React state: a drag moves the tape every frame without re-rendering.
-  const R = useRef({ value: rulerRest(spec, current), dragging: false, start: 0, startVal: 0, raf: 0, fresh: true, spec });
+  const R = useRef({ value: rulerRest(spec, current, start), dragging: false, start: 0, startVal: 0, raf: 0, fresh: true, spec });
   const [dragging, setDragging] = useState(false);
   const { width, ticks } = useMemo(() => rulerTicks(spec, view.totalUnits), [spec, view.totalUnits]);
 
@@ -176,7 +222,7 @@ function Ruler({ state, view, spec, onSet, onDragChange }: RulerProps) {
       r.spec = spec;
       r.fresh = true;
     }
-    if (!r.dragging) r.value = rulerRest(r.spec, current);
+    if (!r.dragging) r.value = rulerRest(r.spec, current, start);
     placeTape(!r.dragging && !r.fresh);
     r.fresh = false;
   });
@@ -233,7 +279,7 @@ function Ruler({ state, view, spec, onSet, onDragChange }: RulerProps) {
     onDragChange(false);
   };
 
-  const shownValue = dragging ? R.current.value : rulerRest(spec, current);
+  const shownValue = dragging ? R.current.value : rulerRest(spec, current, start);
   const viewClass = ["ruler-view", dragging ? "is-dragging" : "", has ? "" : "is-empty"].filter(Boolean).join(" ");
 
   return (

@@ -9,6 +9,7 @@ import {
   goalParse,
   pastEnd,
   rulerRest,
+  rulerStart,
   rulerSpec,
   rulerTicks,
   rulerValueText,
@@ -107,7 +108,38 @@ describe("the ruler", () => {
       "3 hours 30 minutes, 8 minutes 1 second per mile",
     );
     const none = { ...MARATHON, finishSeconds: 0 };
-    expect(rulerValueText(none, planView(none), rulerSpec(none, planView(none)))).toBe("No goal yet");
+    // No goal: the needle sits at a typical time, and says it is only a suggestion (DPA-7).
+    expect(rulerValueText(none, planView(none), rulerSpec(none, planView(none)))).toBe(
+      "Suggested start 4 hours 15 minutes, no goal set",
+    );
+    const nonePace = { ...none, goalType: "pace" as const, targetPace: 0 };
+    expect(rulerValueText(nonePace, planView(nonePace), rulerSpec(nonePace, planView(nonePace)))).toBe(
+      "Suggested start 9 minutes 44 seconds per mile, no goal set",
+    );
+  });
+
+  it("rests at the suggested start with no goal, and at the goal once there is one", () => {
+    const none = { ...MARATHON, finishSeconds: 0 };
+    const spec = rulerSpec(none, planView(none));
+    expect(rulerStart(none)).toBe(4 * 3600 + 15 * 60);
+    expect(rulerRest(spec, 0, rulerStart(none))).toBe(15300);
+    expect(rulerRest(spec, 12600, rulerStart(none))).toBe(12600);
+    // No suggestion: the middle of the ruler, as before.
+    expect(rulerRest(spec, 0)).toBe(Math.round((spec.min + spec.max) / 2 / spec.label) * spec.label);
+    // A suggestion off the ruler sits at its end, on the step.
+    expect(rulerRest(spec, 0, spec.max + 999)).toBe(spec.max);
+    expect(rulerRest(spec, 0, 15302)).toBe(15300);
+  });
+
+  it("says the start is only a suggestion under the ruler", () => {
+    const none: PlanState = { ...DEFAULT_STATE, race: "5k", unit: "km", goalType: "finish", finishSeconds: 0 };
+    const view = planView(none);
+    expect(tunerHelp(none, view, rulerSpec(none, view), false)).toMatch(/^Suggested start 30:00, no goal set yet\. Drag/);
+    const pace = { ...none, goalType: "pace" as const };
+    expect(tunerHelp(pace, planView(pace), rulerSpec(pace, planView(pace)), false)).toMatch(
+      /^Suggested start 6:00 \/km, no goal set yet\. Drag/,
+    );
+    expect(tunerHelp(MARATHON, planView(MARATHON), rulerSpec(MARATHON, planView(MARATHON)), false)).not.toMatch(/Suggested/);
   });
 
   it("explains the ruler for touch and keyboard", () => {

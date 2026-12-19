@@ -11,9 +11,11 @@ import {
   type ReactNode,
 } from "react";
 import type { RaceId, Unit } from "../lib/pace";
+import type { GoalType } from "../lib/planState";
 import type { PlannerApi } from "./types";
 import DistancePanel from "./setup/DistancePanel";
 import Readout from "./setup/Readout";
+import { holdTile, liftAllowed } from "./setup/hold";
 import Tuner, { reducedMotion } from "./setup/Tuner";
 import {
   articleFor,
@@ -116,11 +118,19 @@ export default function Setup({ state, view, ui, update, setUi, before, after, s
     undoHeld: false,
     /** Focus is anywhere in the Undo box, by any pointer. */
     undoIn: false,
+    /** Px the stuck desktop column is moved up to keep a tapped mode tile still (DPA-7). */
+    stickyShift: 0,
+    /** Px the desktop column is lifted (a transform) once the header has scrolled away (DPA-7). */
+    colLift: 0,
+    /** A scroll came while a press was under way: the lift is checked once the press ends. */
+    liftPending: false,
   });
   const L = local.current;
 
   const setTunerOpen = (open: boolean) => {
     L.tunerOpen = open;
+    // A closing ruler drops any hold at once, not on the next frame (which a background tab may never run).
+    if (!open) hold.current = null;
     setTunerOpenState(open);
   };
   const setDistanceOpen = (open: boolean) => {
@@ -249,11 +259,154 @@ export default function Setup({ state, view, ui, update, setUi, before, after, s
   // Desktop: the column sticks, but a tall one (Adjust open) scrolls until its end is on screen.
   const fitSticky = () => {
     const section = sectionRef.current;
-    if (section) section.style.top = `${Math.min(24, window.innerHeight - section.offsetHeight - 24)}px`;
+    if (section) section.style.top = `${Math.min(24, window.innerHeight - section.offsetHeight - 24) - L.stickyShift}px`;
   };
   useLayoutEffect(fitSticky);
   const fitStickyRef = useRef(fitSticky);
   fitStickyRef.current = fitSticky;
+
+  // ---------- What was pressed stays under the finger (DPA-7) ----------
+  // A move on the ruler or a mode tile rewrites the sentence ("in" / "averaging", h:mm:ss / m:ss /mi, a goal
+  // in place of the placeholder), which can add or drop a line above the ruler. Whatever it does, the ruler
+  // or the tapped tile ends up where it was: a shorter sentence keeps its old height, a longer one scrolls
+  // the page (or, on a stuck desktop column, the column) by the same amount. All of it is let go when the
+  // ruler closes.
+  const hold = useRef<{ id: string; top: number; at: number; frame?: number } | null>(null);
+  const holdStill = (id: string) => {
+    const el = document.getElementById(id);
+    const rect = el?.getBoundingClientRect();
+    // Only something on screen in an open ruler is held.
+    hold.current = L.tunerOpen && rect && rect.height > 0 ? { id, top: rect.top, at: performance.now() } : null;
+    if (!hold.current) return;
+    // The browser's own scroll anchoring would fight the hold's scroll: off until the ruler closes.
+    document.documentElement.style.overflowAnchor = "none";
+    // The sentence can't get shorter from here on: on a short page a shorter one would pull the scroll back
+    // before the hold could act.
+    const sentence = document.getElementById("sentence");
+    if (sentence) sentence.style.minHeight = `${sentence.getBoundingClientRect().height}px`;
+  };
+  const onMode = (goalType: GoalType) => {
+    holdStill(`mode-${goalType}`);
+    update({ goalType });
+  };
+  const onRulerSet = (seconds: number) => {
+    holdStill("ruler");
+    setGoalValue(seconds);
+  };
+  // After the goal's width and the sticky column are set for this render.
+  useLayoutEffect(() => {
+    let held = hold.current;
+    // A hold is for the press that made it: none once the ruler has closed, and none left from long ago
+    // (a frame that never ran, in a background tab).
+    if (held && (!L.tunerOpen || performance.now() - held.at > 1000)) held = hold.current = null;
+    // Held until the next frame: the goal field resyncs in a render right after this one, and that one counts too.
+    if (held && !held.frame) held.frame = requestAnimationFrame(() => hold.current === held && (hold.current = null));
+    const el = held && document.getElementById(held.id);
+    const sentence = document.getElementById("sentence");
+    if (!held || !el || !sentence) return;
+    const root = document.documentElement;
+    const section = sectionRef.current;
+    const sticky = section && getComputedStyle(section).position === "sticky";
+    // Desktop, header scrolled away: the column itself moves (a transform works stuck or not), so the page
+    // and the plan beside it stay put. A shorter sentence still keeps its height.
+    const header = document.querySelector(".ol .top");
+    if (sticky && section && (!header || header.getBoundingClientRect().bottom <= 0)) {
+      const moved = el.getBoundingClientRect().top - held.top;
+      if (moved <= -0.5) sentence.style.minHeight = `${sentence.getBoundingClientRect().height - moved}px`;
+      else if (moved >= 0.5) {
+        L.colLift += moved;
+        section.style.transition = "none";
+        section.style.transform = `translateY(${-L.colLift}px)`;
+      }
+      return;
+    }
+    // Desktop: how far the page can scroll before the sticky column sticks (0 once it is stuck).
+    const toStick = sticky && section ? section.getBoundingClientRect().top - (parseFloat(section.style.top) || 0) : Infinity;
+    const plan = holdTile(
+      el.getBoundingClientRect().top - held.top,
+      window.scrollY,
+      root.scrollHeight - window.innerHeight,
+      toStick,
+    );
+    if (plan.lock) sentence.style.minHeight = `${sentence.getBoundingClientRect().height + plan.lock}px`;
+    if (plan.extra) document.body.style.paddingBottom = `${(parseFloat(document.body.style.paddingBottom) || 0) + plan.extra}px`;
+    if (plan.scroll) window.scrollBy({ top: plan.scroll, behavior: "instant" });
+    if (plan.shift && sticky) {
+      L.stickyShift += plan.shift;
+      fitSticky();
+    }
+    // A column only just at its sticking point isn't stuck yet, so a shift can fall short: scroll what's left.
+    const left = el.getBoundingClientRect().top - held.top;
+    if (left >= 0.5) {
+      const room = window.scrollY + left - (root.scrollHeight - window.innerHeight);
+      if (room > 0) document.body.style.paddingBottom = `${(parseFloat(document.body.style.paddingBottom) || 0) + room}px`;
+      window.scrollBy({ top: left, behavior: "instant" });
+    }
+  });
+  // A lifted column never sits above the header: scrolling back up gives the lift back as the header
+  // comes down, so the column stops at the header's bottom and settles back in place at the top of the
+  // page. Only on scroll or resize, and not while a press is under way (the tile stays under the pointer).
+  const clampLift = () => {
+    const section = sectionRef.current;
+    if (!L.colLift || !section) return;
+    if (L.pointerDown) {
+      L.liftPending = true;
+      return;
+    }
+    L.liftPending = false;
+    const header = document.querySelector(".ol .top")?.getBoundingClientRect();
+    const shown = new DOMMatrixReadOnly(getComputedStyle(section).transform).m42;
+    const unlifted = section.getBoundingClientRect().top - shown;
+    const lift = liftAllowed(L.colLift, unlifted, header ? header.bottom : -Infinity, header ? header.top : -Infinity);
+    if (lift === L.colLift) return;
+    // A big step eases while the header is still off screen; with the header showing, the column moves
+    // in step with it, so it never passes the header's bottom even for a frame.
+    const step = L.colLift - lift;
+    L.colLift = lift;
+    const ease = step > 8 && !reducedMotion() && !(header && header.bottom > 0);
+    section.style.transition = ease ? "transform .18s ease-out" : "none";
+    if (lift) section.style.transform = `translateY(${-lift}px)`;
+    else section.style.removeProperty("transform");
+  };
+  const clampLiftRef = useRef(clampLift);
+  clampLiftRef.current = clampLift;
+  useEffect(() => {
+    if (!tunerOpen) return;
+    // A press that came during a scroll checks once it ends; a press alone never moves the column.
+    const later = () => L.liftPending && window.setTimeout(() => clampLiftRef.current(), 0);
+    const now = () => clampLiftRef.current();
+    window.addEventListener("scroll", now, { passive: true });
+    window.addEventListener("resize", now);
+    document.addEventListener("click", later, true);
+    document.addEventListener("pointercancel", later, true);
+    return () => {
+      window.removeEventListener("scroll", now);
+      window.removeEventListener("resize", now);
+      document.removeEventListener("click", later, true);
+      document.removeEventListener("pointercancel", later, true);
+    };
+  }, [tunerOpen]);
+
+  useEffect(() => {
+    const release = () => {
+      hold.current = null;
+      if (L.colLift) {
+        L.colLift = 0;
+        sectionRef.current?.style.removeProperty("transform");
+      }
+      sectionRef.current?.style.removeProperty("transition");
+      document.getElementById("sentence")?.style.removeProperty("min-height");
+      document.body.style.removeProperty("padding-bottom");
+      document.documentElement.style.removeProperty("overflow-anchor");
+      if (L.stickyShift) {
+        L.stickyShift = 0;
+        fitStickyRef.current();
+      }
+    };
+    if (!tunerOpen) release();
+    return release;
+  }, [tunerOpen]);
+
 
   // ---------- Document listeners ----------
   const live = useRef({
@@ -507,7 +660,8 @@ export default function Setup({ state, view, ui, update, setUi, before, after, s
     if (event.shiftKey && target === first) {
       event.preventDefault();
       focusGoal();
-    } else if (!event.shiftKey && target.id === "tuner-done") {
+    } else if (!event.shiftKey && target.id === "mode-pace") {
+      // The tiles are the ruler's last stop; the sentence carries on with the pacing word.
       event.preventDefault();
       document.getElementById("w-pace")?.focus();
     }
@@ -592,6 +746,13 @@ export default function Setup({ state, view, ui, update, setUi, before, after, s
           aria-controls="adjust"
           aria-label={`${word}: adjust pacing`}
           onClick={toggleAdjust}
+          onKeyDown={(event) => {
+            // Tab leaves the ruler's last tile for this word, so Shift+Tab goes back there (the ruler reopens).
+            if (event.key !== "Tab" || !event.shiftKey || !hasDistance) return;
+            event.preventDefault();
+            openTuner();
+            focusAfterRender({ targets: ["#mode-pace"] });
+          }}
         >
           {word}
         </button>
@@ -672,7 +833,8 @@ export default function Setup({ state, view, ui, update, setUi, before, after, s
         view={view}
         open={tunerOpen && hasDistance}
         touch={touch}
-        onSet={setGoalValue}
+        onSet={onRulerSet}
+        onMode={onMode}
         onDragChange={setDragging}
         onType={onType}
         onDone={() => closeTuner(true)}

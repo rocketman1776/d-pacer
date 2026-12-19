@@ -291,12 +291,35 @@ function channelSeoMeta(): Plugin {
   };
 }
 
+/**
+ * Dev and preview only: /recap (no slash) goes to /recap/, as the production host already does. Without this
+ * the dev server's SPA fallback serves the planner, which shows its 404 for /recap. The query string is kept.
+ */
+function recapSlash(): Plugin {
+  const redirect = (base: string) => (req: { url?: string }, res: { statusCode: number; setHeader(k: string, v: string): void; end(): void }, next: () => void) => {
+    const [pathname, query] = (req.url || "").split("?", 2);
+    if (pathname !== `${base}recap`) return next();
+    res.statusCode = 301;
+    res.setHeader("Location", `${base}recap/${query === undefined ? "" : `?${query}`}`);
+    res.end();
+  };
+  return {
+    name: "recap-slash",
+    configureServer(server) {
+      server.middlewares.use(redirect(server.config.base));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(redirect(server.config.base));
+    },
+  };
+}
+
 // Listen on this machine only. A host that must be reachable from outside (a container, Figma Make) sets HOST=0.0.0.0.
 const devHost = process.env.HOST || "localhost";
 
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
-  plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), cloudflareAnalytics(), googleAnalytics(), legalPageFiles(), react(), tailwindcss()],
+  plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), cloudflareAnalytics(), googleAnalytics(), legalPageFiles(), recapSlash(), react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(projectRoot, "src"),

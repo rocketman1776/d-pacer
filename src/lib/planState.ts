@@ -6,8 +6,11 @@ import {
   MIN_STRENGTH,
   RACES,
   STRATEGIES,
+  UNIT_LABELS,
   UNIT_METERS,
+  segmentDistances,
   convertPace,
+  maxHoldUnits,
   resamplePaces,
   resampleSources,
   toUnits,
@@ -88,6 +91,33 @@ export function raceMeters(state: Pick<PlanState, "race" | "customDistance" | "c
   return RACES.find((race) => race.id === state.race)!.meters;
 }
 
+/** A custom distance as typed, up to 3 decimals, so 1.005 never reads as "1" or "1.0". */
+export function formatCustomDistance(distance: number) {
+  return String(Math.round(distance * 1000) / 1000);
+}
+
+/** The race's short name: "Marathon", "Half marathon", "1.005 mi". Empty with no distance. */
+export function raceLabel(state: Pick<PlanState, "race" | "customDistance" | "customUnit">) {
+  if (state.race === "none") return "";
+  if (state.race === "custom") return `${formatCustomDistance(state.customDistance)} ${UNIT_LABELS[state.customUnit].short}`;
+  return RACES.find((race) => race.id === state.race)!.name;
+}
+
+/**
+ * The goal finish time the plan is built for. In pace mode a finish time the pace was made
+ * from still counts while the pace is unchanged, so "in 3:30:00" → "averaging 8:01" keeps the
+ * plan at 3:30:00 instead of 8:01 × 26.22 miles.
+ */
+export function goalSecondsOf(state: PlanState) {
+  const units = toUnits(raceMeters(state), state.unit);
+  if (state.goalType === "finish") return state.finishSeconds;
+  return paceMatchesFinish(state, units) ? state.finishSeconds : state.targetPace * units;
+}
+
+function paceMatchesFinish(state: Pick<PlanState, "finishSeconds" | "targetPace">, units: number) {
+  return state.finishSeconds > 0 && units > 0 && Math.round(state.finishSeconds / units) === state.targetPace;
+}
+
 /** Keep finish time and average pace describing the same goal when the tab changes. */
 export function syncGoal(state: PlanState, goalType: GoalType): Pick<PlanState, "finishSeconds" | "targetPace"> {
   const units = toUnits(raceMeters(state), state.unit);
@@ -130,15 +160,28 @@ function restoreSplits(state: PlanState, unit: Unit, origin: UnitOrigin, convert
 /**
  * The paces that change when the display unit does. Converting never makes a typed warm-up
  * "unset": warmUpSet travels with the pace, whatever the pace converts to.
+ * Nothing passes 99:59 per unit: a pace that would is held there, and so is a finish time whose
+ * average would (99:59 per km is 160:54 per mile). A held value changed the goal, so switching
+ * back converts it rather than restoring the old one. `meters` is the race after the switch,
+ * when the switch also changes it (a custom distance's own unit).
  */
 export function convertUnit(
   state: PlanState,
   unit: Unit,
-): ConvertedPaces & Pick<PlanState, "warmUpSet" | "unitOrigin"> {
+  meters = raceMeters(state),
+): ConvertedPaces & Pick<PlanState, "finishSeconds" | "warmUpSet" | "unitOrigin"> {
+  let capped = false;
+  const cap = (pace: number) => {
+    if (pace <= MAX_PACE_SECONDS) return pace;
+    capped = true;
+    return MAX_PACE_SECONDS;
+  };
   const converted: ConvertedPaces = {
-    targetPace: Math.round(convertPace(state.targetPace, state.unit, unit)),
-    warmUpSeconds: Math.round(convertPace(state.warmUpSeconds, state.unit, unit)),
-    manualPaces: resamplePaces(state.manualPaces, state.unit, unit, raceMeters(state)),
+    targetPace: cap(Math.round(convertPace(state.targetPace, state.unit, unit))),
+    warmUpSeconds: cap(Math.round(convertPace(state.warmUpSeconds, state.unit, unit))),
+    manualPaces: resamplePaces(state.manualPaces, state.unit, unit, raceMeters(state)).map((pace) =>
+      pace == null ? null : cap(pace),
+    ),
   };
   const origin = state.unitOrigin;
   const back = origin != null && origin.unit === unit;
@@ -146,19 +189,79 @@ export function convertUnit(
   // Back to the unit you came from: each pace you didn't edit since gets its exact old value.
   const pick = <K extends keyof ConvertedPaces>(key: K): ConvertedPaces[K] =>
     back && same(state[key], origin.out[key]) ? origin.from[key] : converted[key];
+  // A finish time is kept as typed, unless its average would pass 99:59 in the new unit.
+  let finishSeconds = state.finishSeconds;
+  const units = toUnits(meters, unit);
+  if (state.goalType === "finish" && finishSeconds > 0 && units > 0) {
+    const longest = Math.floor(MAX_PACE_SECONDS * units);
+    if (finishSeconds > longest) {
+      finishSeconds = longest;
+      capped = true;
+    }
+  }
   return {
     targetPace: pick("targetPace"),
     warmUpSeconds: pick("warmUpSeconds"),
     manualPaces: back ? restoreSplits(state, unit, origin, converted.manualPaces) : converted.manualPaces,
+    finishSeconds,
     warmUpSet: state.warmUpSet,
-    unitOrigin: back
-      ? null
-      : {
-          unit: state.unit,
-          from: { targetPace: state.targetPace, warmUpSeconds: state.warmUpSeconds, manualPaces: state.manualPaces },
-          out: converted,
-        },
+    unitOrigin:
+      back || capped
+        ? null
+        : {
+            unit: state.unit,
+            from: { targetPace: state.targetPace, warmUpSeconds: state.warmUpSeconds, manualPaces: state.manualPaces },
+            out: converted,
+          },
   };
+}
+
+/** What a distance switch remembers, so Marathon → 5K → Marathon lands on the typed time. */
+export interface GoalMemo {
+  seconds: number;
+  meters: number;
+  result: number;
+}
+
+/**
+ * Switching distance with a finish time keeps the average pace: a 3:30:00 marathon becomes a
+ * 24:53 5K, not a 3:30:00 one. It converts from the time you typed, not the last rounded one,
+ * so going back is exact. Returns null when the goal stays as it is (pace mode, no goal yet,
+ * no distance before or after, or the same race).
+ */
+export function keepPaceOnRaceSwitch(prev: PlanState, next: PlanState, memo: GoalMemo | null) {
+  const before = raceMeters(prev);
+  const after = raceMeters(next);
+  if (prev.goalType !== "finish" || !(before > 0) || !(after > 0) || !(prev.finishSeconds > 0)) return null;
+  if (prev.race === next.race && before === after) return null;
+  const source = memo && memo.result === prev.finishSeconds ? memo : { seconds: prev.finishSeconds, meters: before };
+  const result = Math.min(
+    MAX_GOAL_SECONDS,
+    Math.round(MAX_PACE_SECONDS * toUnits(after, next.unit)),
+    Math.round((source.seconds * after) / source.meters),
+  );
+  return { finishSeconds: result, memo: { seconds: source.seconds, meters: source.meters, result } };
+}
+
+/** Start over: a blank plan that keeps the units. */
+export function blankState(unit: Unit): PlanState {
+  return { ...DEFAULT_STATE, unit, customUnit: unit, warmUpSeconds: Math.round(convertPace(600, "mi", unit)) };
+}
+
+/** True when there is nothing to clear: no distance, no goal, and the pacing at its defaults. */
+export function isBlankState(state: PlanState) {
+  const blank = blankState(state.unit);
+  const keys = ["race", "goalType", "finishSeconds", "targetPace", "strategy", "strength", "holdUnits", "warmUpEnabled", "planMode"] as const;
+  return keys.every((key) => state[key] === blank[key]) && state.manualPaces.length === 0;
+}
+
+/**
+ * The plan without the fields a unit switch or a typed warm-up moves on its own. Undo for
+ * Start over stays offered while this is unchanged.
+ */
+export function planKey(state: PlanState) {
+  const { unit: _unit, customUnit: _customUnit, warmUpSeconds: _warmUp, unitOrigin: _origin, ...rest } = state;
+  return JSON.stringify(Object.keys(rest).sort().map((key) => [key, rest[key as keyof typeof rest]]));
 }
 
 const isUnit = (value: unknown): value is Unit => value === "mi" || value === "km";
@@ -297,7 +400,13 @@ export function encodeState(state: PlanState) {
   params.set(PARAM_KEYS.planMode, state.planMode);
   params.set(PARAM_KEYS.goalType, state.goalType);
   if (state.goalType === "finish") params.set(PARAM_KEYS.finishSeconds, String(state.finishSeconds));
-  else params.set(PARAM_KEYS.targetPace, String(state.targetPace));
+  else {
+    params.set(PARAM_KEYS.targetPace, String(state.targetPace));
+    // The finish the pace was made from, so the plan opens at the same time it was shared at.
+    if (paceMatchesFinish(state, toUnits(raceMeters(state), state.unit))) {
+      params.set(PARAM_KEYS.finishSeconds, String(state.finishSeconds));
+    }
+  }
   if (state.planMode === "generated") {
     params.set(PARAM_KEYS.strategy, state.strategy);
     params.set(PARAM_KEYS.strength, String(state.strength));
@@ -328,5 +437,40 @@ export function decodeState(search: string): PlanState | null {
   if (typeof raw.manualPaces === "string") {
     raw.manualPaces = raw.manualPaces === "" ? [] : raw.manualPaces.split(".");
   }
-  return sanitizeState(raw);
+  return clampLink(sanitizeState(clampLinkInput(raw)));
+}
+
+/** A link value over a limit is held at the limit (k=999 is 12); junk still gets the default. */
+function clampLinkInput(raw: Record<string, unknown>) {
+  const out = { ...raw };
+  const hold = (key: string, min: number, max: number) => {
+    const value = raw[key];
+    if (typeof value !== "string" || value.trim() === "") return;
+    const number = Math.round(Number(value));
+    if (Number.isFinite(number)) out[key] = String(Math.min(max, Math.max(min, number)));
+  };
+  hold("strength", MIN_STRENGTH, MAX_STRENGTH);
+  hold("holdUnits", 1, MAX_DISTANCE);
+  hold("finishSeconds", 0, MAX_GOAL_SECONDS);
+  hold("targetPace", 0, MAX_PACE_SECONDS);
+  hold("warmUpSeconds", 1, MAX_PACE_SECONDS);
+  if (Array.isArray(out.manualPaces)) {
+    out.manualPaces = out.manualPaces.map((pace) => {
+      const number = Math.round(Number(pace));
+      return pace !== "" && Number.isFinite(number) && number > MAX_PACE_SECONDS ? String(MAX_PACE_SECONDS) : pace;
+    });
+  }
+  return out;
+}
+
+/** Limits that depend on the race: an average over 99:59, a hold past half the race, more paces than splits. */
+function clampLink(state: PlanState): PlanState {
+  const units = toUnits(raceMeters(state), state.unit);
+  if (!(units > 0)) return state;
+  return {
+    ...state,
+    finishSeconds: Math.min(state.finishSeconds, Math.floor(MAX_PACE_SECONDS * units)),
+    holdUnits: Math.min(state.holdUnits, maxHoldUnits(units)),
+    manualPaces: state.manualPaces.slice(0, segmentDistances(units).length),
+  };
 }

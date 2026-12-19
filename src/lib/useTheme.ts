@@ -31,6 +31,8 @@ export default function useTheme() {
 
   useEffect(() => {
     document.documentElement.style.colorScheme = theme;
+    // The One line planner's colour tokens key off this.
+    document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   const toggle = () => {

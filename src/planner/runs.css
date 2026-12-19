@@ -1,0 +1,13 @@
+/* Extras for Adjust, My runs, the Garmin box and the account area (DPA-5), on top of planner.css.
+   Every rule sits under .ol, as planner.css's do. */
+
+/* Warm-up field: a typed pace the plan holds inside its limits dims, and the plan's pace reads bold. */
+.ol .field-inline.is-held input { color: var(--muted); }
+.ol .control-note strong { color: var(--ink); font-weight: 700; }
+.ol .control-note.is-error { color: var(--behind); }
+
+/* Clerk's avatar button gets the same 44 px target as the mock's avatar. */
+.ol .account .cl-userButtonTrigger { min-width: 44px; min-height: 44px; border-radius: 50%; }
+
+/* The save notice under the list. */
+.ol .runs > .status.is-error { margin-top: 10px; }

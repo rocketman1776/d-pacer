@@ -18,10 +18,10 @@ export const RACES = [
 export type RaceId = (typeof RACES)[number]["id"];
 
 export const STRATEGIES: { id: Strategy; name: string; description: string }[] = [
-  { id: "even", name: "Even pace", description: "Hold one steady effort" },
-  { id: "positive", name: "Positive split", description: "Start faster, ease later" },
-  { id: "negative", name: "Negative split", description: "Finish faster than you start" },
-  { id: "progression", name: "Progression", description: "Increase pace in stages" },
+  { id: "even", name: "Steady pace", description: "One even effort the whole way" },
+  { id: "positive", name: "Fast start, ease off", description: "Bank a little early, ease later" },
+  { id: "negative", name: "Finish faster", description: "Start easy, run the second half quicker" },
+  { id: "progression", name: "Speed up in steps", description: "Hold a pace, then step it up" },
 ];
 
 export const MIN_DISTANCE = 1;
@@ -53,16 +53,27 @@ export function convertPace(secondsPerUnit: number, from: Unit, to: Unit) {
   return (secondsPerUnit * UNIT_METERS[to]) / UNIT_METERS[from];
 }
 
+/** A last split this short (10.001 km) is not a row of its own: it joins the split before it. */
+export const TINY_SPLIT = 0.01;
+
 export function segmentDistances(totalUnits: number): number[] {
   if (!(totalUnits > EPSILON)) return [];
   const rows = Math.ceil(totalUnits - EPSILON);
-  return Array.from({ length: rows }, (_, index) => Math.min(1, totalUnits - index));
+  const distances = Array.from({ length: rows }, (_, index) => Math.min(1, totalUnits - index));
+  if (distances.length > 1 && distances[distances.length - 1] < TINY_SPLIT + 1e-9) {
+    distances[distances.length - 2] += distances.pop()!;
+  }
+  return distances;
 }
 
-/** One mile or kilometer is two half splits, except even pace, which stays one segment. */
+/**
+ * A race that is a single split (1 mile, 1.005 miles, 1 km shown in miles) is two halves,
+ * so a non-even strategy has something to shape. Even pace stays one segment.
+ */
 function planDistances(totalUnits: number, strategy: Strategy): number[] {
-  if (strategy !== "even" && Math.abs(totalUnits - 1) <= 0.001) return [0.5, 0.5];
-  return segmentDistances(totalUnits);
+  const distances = segmentDistances(totalUnits);
+  if (strategy !== "even" && distances.length === 1) return [totalUnits / 2, totalUnits / 2];
+  return distances;
 }
 
 export function maxHoldUnits(totalUnits: number) {
@@ -211,6 +222,8 @@ export function elapsedAt(plan: Split[], units: number) {
 
 export interface Checkpoint {
   label: string;
+  /** True for the halfway point, whether it has its own row or shares one (10K, Half marathon). */
+  halfway: boolean;
   /** Distance in the display unit. */
   units: number;
   elapsed: number;
@@ -226,31 +239,28 @@ export function checkpoints(
 ): Checkpoint[] {
   if (plan.length === 0) return [];
 
-  const points: { label: string; meters: number }[] = [];
-  for (let meters = 5000; meters < totalMeters - 1; meters += 5000) {
-    points.push({ label: `${meters / 1000}K`, meters });
+  // A point within 50 m of the finish is the finish, not a checkpoint.
+  const points: { label: string; meters: number; halfway: boolean }[] = [];
+  for (let meters = 5000; meters < totalMeters - 50; meters += 5000) {
+    points.push({ label: `${meters / 1000}K`, meters, halfway: false });
   }
 
   if (!options?.every5k) {
     for (const checkpoint of NAMED_CHECKPOINTS) {
-      if (checkpoint.meters < totalMeters - 1) points.push({ ...checkpoint });
+      if (checkpoint.meters < totalMeters - 50) points.push({ ...checkpoint, halfway: false });
     }
 
     const halfway = totalMeters / 2;
     const sameAsHalfway = points.find(({ meters }) => Math.abs(meters - halfway) < 50);
-    if (sameAsHalfway) {
-      sameAsHalfway.label =
-        sameAsHalfway.label === "Half marathon" ? "Half Marathon" : `${sameAsHalfway.label} · halfway`;
-    } else {
-      points.push({ label: "Halfway", meters: halfway });
-    }
+    if (sameAsHalfway) sameAsHalfway.halfway = true;
+    else points.push({ label: "Halfway", meters: halfway, halfway: true });
   }
 
   return points
     .sort((a, b) => a.meters - b.meters)
-    .map(({ label, meters }) => {
+    .map(({ label, meters, halfway }) => {
       const units = toUnits(meters, unit);
-      return { label, units, elapsed: elapsedAt(plan, units) };
+      return { label, halfway, units, elapsed: elapsedAt(plan, units) };
     });
 }
 
@@ -296,6 +306,12 @@ export function formatTime(totalSeconds: number, forceHours = false) {
     return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
   }
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+/** A pace as m:ss, never h:mm:ss: 99:59 stays 99:59 (formatTime would show 1:39:59). */
+export function formatPace(seconds: number) {
+  const rounded = Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : 0;
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}`;
 }
 
 /** Signed difference against a goal, e.g. "+1:12" or "−0:30". */

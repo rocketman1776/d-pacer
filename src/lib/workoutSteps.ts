@@ -1,6 +1,9 @@
 import { STRATEGIES, UNIT_METERS, formatDistance, formatTime, type Split, type Unit } from "./pace";
 import type { PlanState } from "./planState";
 
+/** The most distinct-pace steps a watch workout takes (Garmin's limit). */
+export const MAX_SENT_STEPS = 100;
+
 /** Seconds per unit on either side of each split's pace for the watch's pace alert. */
 export const PACE_WINDOW_SECONDS = 10;
 

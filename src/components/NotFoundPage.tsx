@@ -11,7 +11,7 @@ export default function NotFoundPage() {
   return (
     <ErrorSplitPage
       code="404"
-      detail="Please return back to starting line."
+      detail="Please return to the starting line."
       result="Did Not Find (DNF)"
       title="This mile isn't on the course"
     />

@@ -56,7 +56,7 @@ describe("garminWorkoutPayload", () => {
     const state: PlanState = { ...km5, strategy: "even" };
     const payload = garminWorkoutPayload("  Park 5K  ", state);
     expect(payload.name).toBe("Park 5K");
-    expect(payload.description).toBe("Even pace · finish 25:00");
+    expect(payload.description).toBe("Steady pace · finish 25:00");
     expect(payload.steps).toHaveLength(1);
     expect(payload.steps[0]?.description).toBe("0-5 km · 5:00/km, finish 25:00");
   });

@@ -1,8 +1,7 @@
 import {
-  RACES,
   STRATEGIES,
   UNIT_LABELS,
-  formatDistance,
+  formatPace,
   formatTime,
   generatePlan,
   manualPlan,
@@ -10,7 +9,7 @@ import {
   toUnits,
   warmUpForPlan,
 } from "./pace";
-import { raceMeters, sanitizeState, type PlanState } from "./planState";
+import { goalSecondsOf, raceLabel, raceMeters, sanitizeState, type PlanState } from "./planState";
 
 export interface SavedWorkout {
   id: string;
@@ -45,7 +44,7 @@ export function readWorkouts(metadata: Record<string, unknown> | null | undefine
 
 export function planFor(state: PlanState) {
   const totalUnits = toUnits(raceMeters(state), state.unit);
-  const goalSeconds = state.goalType === "finish" ? state.finishSeconds : state.targetPace * totalUnits;
+  const goalSeconds = goalSecondsOf(state);
   const fallbackPace = totalUnits > 0 && goalSeconds > 0 ? goalSeconds / totalUnits : state.targetPace;
   const rows = segmentDistances(totalUnits).length;
   const manualPaces = Array.from({ length: rows }, (_, index) => state.manualPaces[index] ?? fallbackPace);
@@ -66,12 +65,7 @@ export function planFor(state: PlanState) {
 }
 
 export function savedRunPreview(state: PlanState) {
-  const distance =
-    state.race === "none"
-      ? "No distance"
-      : state.race === "custom"
-        ? `${formatDistance(state.customDistance)} ${UNIT_LABELS[state.customUnit].short}`
-        : RACES.find((race) => race.id === state.race)!.name;
+  const distance = raceLabel(state) || "No distance";
   const strategy = state.planMode === "manual" ? "Custom" : STRATEGIES.find((item) => item.id === state.strategy)!.name;
   const { plan, totalUnits } = planFor(state);
   const finalTime = plan.at(-1)?.elapsed ?? 0;
@@ -79,7 +73,7 @@ export function savedRunPreview(state: PlanState) {
   return {
     distance,
     strategy,
-    averagePace: plan.length ? `${formatTime(average)} /${UNIT_LABELS[state.unit].short}` : "–",
+    averagePace: plan.length ? `${formatPace(average)} /${UNIT_LABELS[state.unit].short}` : "–",
     totalTime: plan.length ? formatTime(finalTime, true) : "–",
   };
 }

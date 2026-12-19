@@ -10,6 +10,7 @@ import {
   elapsedAt,
   formatDelta,
   formatDistance,
+  formatPace,
   formatTime,
   generatePlan,
   manualPlan,
@@ -154,13 +155,14 @@ describe("elapsedAt and checkpoints", () => {
       "10K",
       "15K",
       "20K",
-      "Half Marathon",
+      "Half marathon",
       "25K",
       "30K",
       "35K",
       "40K",
     ]);
     expect(points[4].elapsed).toBeCloseTo(7200, 6);
+    expect(points.filter((p) => p.halfway).map((p) => p.label)).toEqual(["Half marathon"]);
   });
 
   it("includes 20K before the finish of a half marathon", () => {
@@ -180,9 +182,40 @@ describe("elapsedAt and checkpoints", () => {
     ]);
   });
 
-  it("adds a halfway point when no standard distance matches it", () => {
+  it("marks a standard point that is also halfway", () => {
     const plan = manualPlan(toUnits(10000, "km"), Array(10).fill(300));
-    expect(checkpoints(plan, 10000, "km").map((p) => p.label)).toEqual(["5K · halfway"]);
+    expect(checkpoints(plan, 10000, "km").map((p) => [p.label, p.halfway])).toEqual([["5K", true]]);
+  });
+
+  it("drops a checkpoint within 50 m of the finish", () => {
+    // 10.04 km: the 10K mark is 40 m from the line, so it is the finish, not a checkpoint.
+    const plan = manualPlan(10.04, Array(11).fill(300));
+    expect(checkpoints(plan, 10040, "km", { every5k: true }).map((p) => p.label)).toEqual(["5K"]);
+    // 10.06 km keeps it.
+    const longer = manualPlan(10.06, Array(11).fill(300));
+    expect(checkpoints(longer, 10060, "km", { every5k: true }).map((p) => p.label)).toEqual(["5K", "10K"]);
+  });
+});
+
+describe("short last splits and one-split races", () => {
+  it("joins a sliver last split to the split before it", () => {
+    expect(segmentDistances(10.001)).toHaveLength(10);
+    expect(segmentDistances(10.001).at(-1)).toBeCloseTo(1.001, 9);
+    expect(segmentDistances(10.01)).toHaveLength(10);
+    expect(segmentDistances(10.011)).toHaveLength(11);
+  });
+
+  it("splits a one-split race in halves for every strategy but even", () => {
+    for (const units of [1, 1.001, 1.002, 1.005, 1.009, 1.01]) {
+      const plan = generatePlan({ totalUnits: units, goalSeconds: 480 * units, strategy: "negative", strength: 5, holdUnits: 1 });
+      expect(plan.map((s) => s.distance)).toEqual([units / 2, units / 2]);
+      expect(plan.at(-1)!.elapsed).toBeCloseTo(480 * units, 6);
+    }
+    const past = generatePlan({ totalUnits: 1.011, goalSeconds: 485, strategy: "negative", strength: 5, holdUnits: 1 });
+    expect(past).toHaveLength(2);
+    expect(past[1].distance).toBeCloseTo(0.011, 9);
+    const even = generatePlan({ totalUnits: 1.005, goalSeconds: 482, strategy: "even", strength: 5, holdUnits: 1 });
+    expect(even.map((s) => s.distance)).toEqual([1.005]);
   });
 });
 
@@ -314,5 +347,16 @@ describe("warm-up mile (DPA-4)", () => {
     expect(clampWarmUp(5999, range)).toBe(range.max);
     expect(clampWarmUp(300, range)).toBe(range.goalPace);
     expect(clampWarmUp(400, range)).toBe(400);
+  });
+});
+
+describe("formatPace", () => {
+  it("keeps paces as m:ss, even past an hour", () => {
+    expect(formatPace(481)).toBe("8:01");
+    expect(formatPace(59)).toBe("0:59");
+    expect(formatPace(3600)).toBe("60:00");
+    expect(formatPace(5999)).toBe("99:59");
+    expect(formatPace(5999.4)).toBe("99:59");
+    expect(formatPace(Number.NaN)).toBe("0:00");
   });
 });

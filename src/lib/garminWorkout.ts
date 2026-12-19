@@ -1,9 +1,9 @@
-import { centeredSpeedRange, stepName, stepNotes, workoutDescription, workoutSteps } from "./workoutSteps";
+import { MAX_SENT_STEPS, centeredSpeedRange, stepName, stepNotes, workoutDescription, workoutSteps } from "./workoutSteps";
 import { UNIT_METERS } from "./pace";
 import type { PlanState } from "./planState";
 import { planFor } from "./workouts";
 
-export const MAX_SENT_STEPS = 100;
+export { MAX_SENT_STEPS };
 const MAX_DESCRIPTION_LENGTH = 1023;
 
 export interface GarminWorkoutStep {

@@ -1,4 +1,8 @@
 import { useEffect, useState } from "react"
+import dpacerLogo from "../assets/dpacer-logo.webp"
+import dpacerLogoDark from "../assets/dpacer-logo-dark.webp"
+import ThemeToggle from "../components/ThemeToggle"
+import useTheme from "../lib/useTheme"
 import MapIntro from "./MapIntro"
 import { ingestJson } from "./parseExport"
 import { exportFiles, jsonFilesFrom, strengthSetsFrom } from "./readZip"
@@ -41,6 +45,7 @@ function usePhoneScale(): number {
 }
 
 export default function RecapApp() {
+  const { isDark, toggle: toggleTheme } = useTheme()
   const [phase, setPhase] = useState<"pick" | "reading" | "play" | "error">(
     "pick",
   )
@@ -263,7 +268,13 @@ export default function RecapApp() {
   }
 
   return (
-    <main className="recap-root theme-intro">
+    <main className="recap-root">
+      <header className="recap-top">
+        <a className="recap-logo" href={import.meta.env.BASE_URL}>
+          <img alt="DPACER home" className="recap-logo-img" height={51} src={isDark ? dpacerLogoDark : dpacerLogo} width={180} />
+        </a>
+        <ThemeToggle className="recap-icon-btn" isDark={isDark} onToggle={toggleTheme} />
+      </header>
       <form
         className="recap-upload"
         onSubmit={(event) => event.preventDefault()}
@@ -274,7 +285,7 @@ export default function RecapApp() {
         }}
       >
         <div className="recap-intro">
-          <p className="recap-kicker">DPACER · Yearly recap</p>
+          <p className="recap-kicker">Yearly recap</p>
           <h1>
             Your year in health,{" "}
             <br />

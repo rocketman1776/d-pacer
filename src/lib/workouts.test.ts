@@ -50,7 +50,7 @@ describe("readWorkouts", () => {
   it("includes average pace and total time for a saved run", () => {
     const preview = savedRunPreview({ ...DEFAULT_STATE, race: "5k", finishSeconds: 30 * 60, strategy: "even" });
     expect(preview.distance).toBe("5K");
-    expect(preview.strategy).toBe("Even pace");
+    expect(preview.strategy).toBe("Steady pace");
     expect(preview.averagePace).toBe("9:39 /mi");
     expect(preview.totalTime).toBe("0:30:00");
   });

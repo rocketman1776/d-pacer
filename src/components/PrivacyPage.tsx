@@ -38,7 +38,7 @@ export default function PrivacyPage() {
 
         <article className="legal-page">
           <h1>Privacy</h1>
-          <p className="updated">Last updated October 11, 2026</p>
+          <p className="updated">Last updated December 18, 2026</p>
 
           <h2>What we keep</h2>
           <p>
@@ -53,7 +53,15 @@ export default function PrivacyPage() {
 
           <h2>Visits</h2>
           <p>
-            We count visits. A visit includes the page, where it came from, the browser, and the country. It does not include your name, email, or saved runs.
+            We count visits with Cloudflare Web Analytics and Google Analytics. A visit includes the page, where it came
+            from, the browser and device, and the rough location (city or country). It does not include your name, email,
+            or saved runs.
+          </p>
+          <p>
+            Google Analytics stores cookies whose names start with _ga in your browser, so it can tell a new visit from a
+            returning one. Cloudflare Web Analytics uses no cookies. You can block these cookies in your browser settings,
+            or turn off Google Analytics with{" "}
+            <a href="https://tools.google.com/dlpage/gaoptout">Google&apos;s opt-out add-on</a>.
           </p>
 
           <h2>What we do not do</h2>

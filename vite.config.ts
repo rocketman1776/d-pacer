@@ -217,6 +217,62 @@ function cloudflareAnalytics(): Plugin {
   };
 }
 
+/**
+ * Google Analytics 4 on every page the production build writes, the same pages as Cloudflare Web Analytics.
+ * Beta must not count: beta builds get no GA at all, and the production 404 page, which CloudFront also
+ * serves for a missing /beta/ path before handing off to the beta 404, sends nothing there either.
+ * So each page loads one small same-origin script (the CSP allows no inline scripts; hashed name, since the
+ * deploy uploads non-HTML files as immutable for a year) that skips /beta paths and otherwise sets up gtag
+ * and loads Google's gtag.js. Dev builds get none.
+ */
+const DEFAULT_GA_ID = "G-QSKGP5VQLG";
+
+function googleAnalytics(): Plugin {
+  let id = "";
+  let base = "/";
+  let initFile = "";
+  let initSource = "";
+  const addTag = (html: string) => {
+    if (!id || html.includes(`src="${base}${initFile}"`)) return html;
+    return html.replace("</head>", `    <script src="${base}${initFile}"></script>\n  </head>`);
+  };
+  return {
+    name: "google-analytics",
+    apply: "build",
+    configResolved(config) {
+      const value = config.env.VITE_GA_MEASUREMENT_ID || process.env.VITE_GA_MEASUREMENT_ID || DEFAULT_GA_ID;
+      // The ID goes into a URL and a script: accept only a GA4 measurement ID. Beta builds get none.
+      id = !isBetaBuild && /^G-[A-Z0-9]+$/.test(value) ? value : "";
+      base = config.base;
+      initSource =
+        "(function () {\n" +
+        "  // Beta visits (including the production 404 shown for a missing /beta/ path) send nothing to Google.\n" +
+        "  var path = location.pathname;\n" +
+        "  if (path === \"/beta\" || path.indexOf(\"/beta/\") === 0) return;\n" +
+        "  window.dataLayer = window.dataLayer || [];\n" +
+        "  window.gtag = function () { dataLayer.push(arguments); };\n" +
+        "  gtag(\"js\", new Date());\n" +
+        `  gtag("config", "${id}");\n` +
+        "  var script = document.createElement(\"script\");\n" +
+        "  script.async = true;\n" +
+        `  script.src = "https://www.googletagmanager.com/gtag/js?id=${id}";\n` +
+        "  document.head.appendChild(script);\n" +
+        "})();\n";
+      initFile = `ga-init.${createHash("sha256").update(initSource).digest("hex").slice(0, 8)}.js`;
+    },
+    transformIndexHtml: { order: "post", handler: addTag },
+    generateBundle(_options, bundle) {
+      if (!id) return;
+      this.emitFile({ type: "asset", fileName: initFile, source: initSource });
+      for (const file of Object.values(bundle)) {
+        if (file.type === "asset" && file.fileName.endsWith(".html") && typeof file.source === "string") {
+          file.source = addTag(file.source);
+        }
+      }
+    },
+  };
+}
+
 /** The live app is canonical at the site root; the beta copy must stay out of search results. */
 function channelSeoMeta(): Plugin {
   return {
@@ -240,7 +296,7 @@ const devHost = process.env.HOST || "localhost";
 
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
-  plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), cloudflareAnalytics(), legalPageFiles(), react(), tailwindcss()],
+  plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), cloudflareAnalytics(), googleAnalytics(), legalPageFiles(), react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(projectRoot, "src"),

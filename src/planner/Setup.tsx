@@ -250,6 +250,9 @@ export default function Setup({ state, view, ui, update, setUi, before, after, s
     };
     let w = input.value ? width(input.value) : width(input.placeholder, true);
     if (input.value && document.activeElement === input && parse && !bad) w = Math.max(w, width(planText));
+    // Emptied once measured: hidden text left in it still counts toward the page's width, and a goal
+    // near the end of a line would let the page scroll sideways.
+    measure.textContent = "";
     input.style.width = `${Math.ceil(w) + 2}px`;
   };
   const sizeGoalRef = useRef(sizeGoal);
@@ -738,6 +741,8 @@ export default function Setup({ state, view, ui, update, setUi, before, after, s
           <span className="comma">,</span>
         </span>{" "}
         <span id="strat-lead">{lead}</span>{" "}
+        {/* Punctuation stays on the line of the word before it (a button can wrap away from its comma). */}
+        <span className="stick">
         <button
           className={`word${adjustOpen ? " is-open" : ""}`}
           id="w-pace"
@@ -756,20 +761,24 @@ export default function Setup({ state, view, ui, update, setUi, before, after, s
         >
           {word}
         </button>
-        <span id="warm-tail" hidden={!view.warmUpActive}>
-          {", after an "}
-          <button
-            className="word word-sm"
-            id="w-warm"
-            type="button"
-            aria-expanded={adjustOpen}
-            aria-controls="adjust"
-            onClick={toggleAdjust}
-          >
-            {`easy first ${view.labels.singular}`}
-          </button>
+        {view.warmUpActive ? "," : "."}
         </span>
-        .
+        <span id="warm-tail" hidden={!view.warmUpActive}>
+          {" after an "}
+          <span className="stick">
+            <button
+              className="word word-sm"
+              id="w-warm"
+              type="button"
+              aria-expanded={adjustOpen}
+              aria-controls="adjust"
+              onClick={toggleAdjust}
+            >
+              {`easy first ${view.labels.singular}`}
+            </button>
+            .
+          </span>
+        </span>
       </p>
 
       <div className={`how-row${undo ? " has-undo" : ""}`}>

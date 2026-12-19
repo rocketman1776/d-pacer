@@ -1,9 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { parsePace } from "../lib/goalInput";
-import { MAX_STRENGTH, MIN_STRENGTH, STRATEGIES, formatDelta, formatPace, type Strategy } from "../lib/pace";
-import { MAX_PACE_SECONDS } from "../lib/planState";
+import {
+  MAX_STRENGTH,
+  MIN_STRENGTH,
+  STRATEGIES,
+  WALK_LIMIT,
+  formatDelta,
+  formatPace,
+  fasterPercent,
+  formatTime,
+  warmUpBlock,
+  type Strategy,
+} from "../lib/pace";
+import { MAX_PACE_SECONDS, goalSecondsOf } from "../lib/planState";
 import type { PlannerApi } from "./types";
-import { adjustTakesFocus } from "./uiState";
+import { adjustTakesFocus, warmDraftKey } from "./uiState";
 import "./runs.css";
 
 const CURVES: Record<Strategy, string> = {
@@ -70,7 +81,7 @@ export default function Adjust({ state, view, ui, update, setUi }: PlannerApi) {
   const more = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<HTMLButtonElement | null>(null);
   const [warmDraft, setWarmDraft] = useState<string | null>(null);
-  const [warmError, setWarmError] = useState("");
+  const [warmError, setWarmError] = useState<ReactNode>("");
 
   const manual = state.planMode === "manual";
   const labels = view.labels;
@@ -127,11 +138,12 @@ export default function Adjust({ state, view, ui, update, setUi }: PlannerApi) {
     };
   }, [ui.adjustOpen]);
 
-  // A goal or unit change shows the plan's warm-up again, not a stale draft.
+  // Closing Adjust, turning the warm-up off, or a goal or unit change drops a draft and its error.
+  const draftKey = warmDraftKey(ui.adjustOpen, state.warmUpEnabled, warmUp?.seconds, state.unit);
   useEffect(() => {
     setWarmDraft(null);
     setWarmError("");
-  }, [warmUp?.seconds, state.unit]);
+  }, [draftKey]);
 
   const close = () => {
     setUi({ adjustOpen: false });
@@ -152,6 +164,9 @@ export default function Adjust({ state, view, ui, update, setUi }: PlannerApi) {
     update({ holdUnits: next });
   };
 
+  const paceText = (seconds: number) => `${formatPace(seconds)} /${labels.short}`;
+  const goalText = formatTime(goalSecondsOf(state));
+
   const commitWarm = () => {
     if (warmDraft == null) return;
     const parsed = parsePace(warmDraft, state.unit);
@@ -165,21 +180,60 @@ export default function Adjust({ state, view, ui, update, setUi }: PlannerApi) {
       setWarmError(parsed.error);
       return;
     }
+    const seconds = Math.min(MAX_PACE_SECONDS, Math.max(1, Math.round(parsed.seconds)));
+    // Too slow is refused like a typo: the draft stays with the reason, and nothing is saved.
+    const block = warmUp ? warmUpBlock(seconds, warmUp.range) : null;
+    if (block === "walk") {
+      setWarmError(
+        <>
+          An easy first {labels.singular} can be at most <strong>{paceText(WALK_LIMIT[state.unit])}</strong>.
+        </>,
+      );
+      return;
+    }
+    if (block === "rest") {
+      setWarmError(
+        <>
+          Too slow to still finish in <strong>{goalText}</strong>. The slowest that works is{" "}
+          <strong>{paceText(warmUp!.range.max)}</strong>.
+        </>,
+      );
+      return;
+    }
     setWarmDraft(null);
     setWarmError("");
-    update({ warmUpSeconds: Math.min(MAX_PACE_SECONDS, Math.max(1, Math.round(parsed.seconds))), warmUpSet: true });
+    update({ warmUpSeconds: seconds, warmUpSet: true });
   };
 
-  const planPace = warmUp ? <strong>{`${formatPace(warmUp.plan)} /${labels.short}`}</strong> : null;
+  const planPace = warmUp ? <strong>{paceText(warmUp.plan)}</strong> : null;
+  // The warning names the fastest split too, when shaping makes it faster than the average (not Steady).
+  const fastest =
+    warmUp && view.warmUpFastest != null && Math.round(view.warmUpFastest) < Math.round(warmUp.rest)
+      ? view.warmUpFastest
+      : null;
   const warmNote = warmError ? (
     warmError
-  ) : warmUp?.limit === "capped" ? (
-    <>Capped at {planPace} so the rest of your race stays close to goal pace.</>
+  ) : warmUp?.limit === "held" ? (
+    <>
+      Held at {planPace} so you can still finish in <strong>{goalText}</strong>.
+    </>
+  ) : warmUp?.limit === "warn" ? (
+    <>
+      To still finish in <strong>{goalText}</strong>, the rest of your race averages{" "}
+      <strong>{paceText(warmUp.rest)}</strong>, {fasterPercent(warmUp.rest, warmUp.range.goalPace)}% faster than goal
+      pace.
+      {fastest != null && (
+        <>
+          {" "}
+          Your fastest {labels.singular} is <strong>{paceText(fastest)}</strong>.
+        </>
+      )}
+    </>
   ) : warmUp?.limit === "floored" ? (
     <>An easy first {labels.singular} can't be faster than your goal pace ({planPace}).</>
   ) : null;
   // When the plan holds the typed pace inside its limits, the field says it shows what you typed.
-  const held = warmUp?.limit != null;
+  const held = warmUp?.limit === "held" || warmUp?.limit === "floored";
 
   return (
     <div className="panel adjust" hidden={!ui.adjustOpen} id="adjust" onKeyDown={onKeyDown} ref={panel}>

@@ -58,8 +58,9 @@ export function planFor(state: PlanState) {
           strength: state.strength,
           holdUnits: state.holdUnits,
           warmUpSeconds: state.warmUpEnabled
-            ? warmUpForPlan(state.warmUpSeconds, state.warmUpSet, totalUnits, goalSeconds)
+            ? warmUpForPlan(state.warmUpSeconds, state.warmUpSet, totalUnits, goalSeconds, state.unit)
             : undefined,
+          unit: state.unit,
         });
   return { plan, totalUnits };
 }

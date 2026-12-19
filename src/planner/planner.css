@@ -195,6 +195,11 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
 .ol .word:disabled { opacity: 1; color: var(--muted); text-decoration-color: var(--line-ui); text-decoration-style: dashed; }
 .ol .word.is-empty { color: var(--muted); text-decoration-style: dashed; text-decoration-color: var(--line-ui); font-weight: 500; }
 .ol .word-sm { font-weight: 600; }
+/* A word and the comma or full stop after it share a line; the word itself can still wrap. When the
+   word fills a line by itself, its mark hangs a few pixels into the gutter (as hanging punctuation
+   would), so the word and its tap target stay exactly as they were. */
+.ol .stick { white-space: nowrap; }
+.ol .stick > .word { white-space: normal; }
 
 /* The goal: Dial's huge number, set inside the sentence. */
 .ol .goal-wrap { position: relative; display: inline-block; white-space: nowrap; line-height: 1; vertical-align: baseline; }

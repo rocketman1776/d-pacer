@@ -6,6 +6,7 @@ import {
   maxHoldUnits,
   segmentDistances,
   toUnits,
+  fastestAfterWarmUp,
   warmUpField,
   type Checkpoint,
   type Split,
@@ -78,6 +79,8 @@ export interface PlanView {
   warmUp: ReturnType<typeof warmUpField>;
   /** The plan's first split is the easy one. */
   warmUpActive: boolean;
+  /** With the easy first split on: the fastest pace after it, seconds per unit (null when off). */
+  warmUpFastest: number | null;
   /** Adjust offers the easy first mile toggle. */
   showWarmUpToggle: boolean;
   /** A one-split race shaped as two halves. */
@@ -97,7 +100,7 @@ export function planView(state: PlanState, showAll = false): PlanView {
   const manual = state.planMode === "manual";
   const rowCount = segmentDistances(totalUnits).length;
   const { plan: splits } = planFor(state);
-  const warmUp = manual ? null : warmUpField(state.warmUpSeconds, state.warmUpSet, totalUnits, goalSeconds);
+  const warmUp = manual ? null : warmUpField(state.warmUpSeconds, state.warmUpSet, totalUnits, goalSeconds, unit);
   const warmUpActive =
     state.warmUpEnabled && !manual && warmUp != null && splits.length > 0 && splits[0].distance >= 1 - EPSILON;
   const cps = checkpoints(splits, totalMeters, unit, { every5k: state.race === "custom" });
@@ -184,6 +187,7 @@ export function planView(state: PlanState, showAll = false): PlanView {
     warnings,
     warmUp,
     warmUpActive,
+    warmUpFastest: warmUpActive ? fastestAfterWarmUp(splits) : null,
     showWarmUpToggle: warmUp != null,
     oneUnitHalves: !manual && halves,
     hasDistance: totalMeters > 0,

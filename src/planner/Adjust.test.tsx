@@ -7,7 +7,7 @@ import type { PlannerUi } from "./types";
 
 const UI: PlannerUi = { adjustOpen: true, planView: "table", showAll: false, activeRunId: "", status: "", statusUrl: "" };
 const MARATHON: PlanState = { ...DEFAULT_STATE, race: "marathon", finishSeconds: 12600 };
-/** A 5K with a 20:00 goal in miles: goal pace 6:26, warm-up cap 6:50. */
+/** A 5K with a 20:00 goal in miles: goal pace 6:26, slowest warm-up 9:08. */
 const FIVE_K: PlanState = { ...DEFAULT_STATE, race: "5k", finishSeconds: 1200, warmUpEnabled: true };
 
 function render(state: PlanState, ui: Partial<PlannerUi> = {}) {
@@ -27,9 +27,19 @@ describe("Adjust", () => {
   it("lists the four pacings and presses the plan's", () => {
     const html = render({ ...MARATHON, strategy: "negative" });
     expect(html.match(/class="strat( is-on)?"/g)).toHaveLength(4);
-    for (const name of ["Steady pace", "Fast start, ease off", "Finish faster", "Speed up in steps"]) {
-      expect(html).toContain(`<strong>${name}</strong>`);
-    }
+    // In this order: steady, the two that speed up, then the one that slows down.
+    expect([...html.matchAll(/<strong>([^<]+)<\/strong>/g)].map((m) => m[1]).slice(0, 4)).toEqual([
+      "Steady pace",
+      "Finish faster",
+      "Speed up in steps",
+      "Fast start, ease off",
+    ]);
+    expect([...html.matchAll(/data-strategy="(\w+)"/g)].map((m) => m[1])).toEqual([
+      "even",
+      "negative",
+      "progression",
+      "positive",
+    ]);
     expect(pressed(html)).toEqual(["negative"]);
     expect(html).toContain('class="strat is-on"');
   });
@@ -79,12 +89,41 @@ describe("Adjust", () => {
     expect(render(MARATHON)).not.toContain('id="warm-pace"');
   });
 
-  it("notes the cap for a typed warm-up past it, and keeps what was typed", () => {
+  it("warns when the rest of the race has to average over 5% faster, and plans the typed pace", () => {
     const html = render({ ...FIVE_K, warmUpSeconds: 450, warmUpSet: true });
     expect(html).toMatch(/<input aria-describedby="warm-note"[^>]*id="warm-pace"[^>]*value="7:30"/);
+    expect(html).toContain("<span>Easy mile pace</span>");
+    const note = text(html.match(/<p class="control-note" id="warm-note" role="status">(.*?)<\/p>/)![1]);
+    expect(note).toBe("To still finish in 20:00, the rest of your race averages 5:56 /mi, 8% faster than goal pace.");
+  });
+
+  it("names the fastest split when the pacing shapes the rest of the race (DPA-8 round 1)", () => {
+    const half: PlanState = { ...DEFAULT_STATE, race: "half", unit: "km", finishSeconds: 6300, warmUpEnabled: true, warmUpSet: true, warmUpSeconds: 1118 };
+    const note = (state: PlanState) => text(render(state).match(/<p class="control-note" id="warm-note" role="status">(.*?)<\/p>/)![1]);
+    expect(note({ ...half, strategy: "positive" })).toBe(
+      "To still finish in 1:45:00, the rest of your race averages 4:18 /km, 14% faster than goal pace. Your fastest km is 4:06 /km.",
+    );
+    // Steady pace: the fastest split is the average, so the note stays one sentence.
+    expect(note({ ...half, strategy: "even" })).toBe(
+      "To still finish in 1:45:00, the rest of your race averages 4:18 /km, 14% faster than goal pace.",
+    );
+  });
+
+  it("rounds the percent up: 10:41 on a 30:00 5K says 6%, 11:00 says 7%, 10:40 doesn't warn", () => {
+    const fiveK: PlanState = { ...DEFAULT_STATE, race: "5k", unit: "mi", finishSeconds: 1800, strategy: "even", warmUpEnabled: true, warmUpSet: true };
+    const note = (seconds: number) =>
+      text(render({ ...fiveK, warmUpSeconds: seconds }).match(/<p class="control-note" id="warm-note" role="status">(.*?)<\/p>/)![1]);
+    expect(note(641)).toBe("To still finish in 30:00, the rest of your race averages 9:10 /mi, 6% faster than goal pace.");
+    expect(note(660)).toBe("To still finish in 30:00, the rest of your race averages 9:01 /mi, 7% faster than goal pace.");
+    expect(note(640)).toBe("");
+  });
+
+  it("holds a saved warm-up past the slowest, and keeps what was saved", () => {
+    const html = render({ ...FIVE_K, warmUpSeconds: 5999, warmUpSet: true });
+    expect(html).toMatch(/id="warm-pace"[^>]*value="99:59"/);
     expect(html).toContain('class="field field-inline is-held"><span>You typed</span>');
     const note = text(html.match(/<p class="control-note" id="warm-note" role="status">(.*?)<\/p>/)![1]);
-    expect(note).toBe("Capped at 6:50 /mi so the rest of your race stays close to goal pace.");
+    expect(note).toBe("Held at 9:08 /mi so you can still finish in 20:00.");
   });
 
   it("shows a typed warm-up of an hour or more as a pace, not a clock time (L1)", () => {
@@ -100,7 +139,7 @@ describe("Adjust", () => {
 
   it("shows no note inside the range, and the default for an unset warm-up", () => {
     const html = render({ ...FIVE_K, warmUpSeconds: 600, warmUpSet: false });
-    expect(html).toMatch(/id="warm-pace"[^>]*value="6:50"/);
+    expect(html).toMatch(/id="warm-pace"[^>]*value="7:05"/);
     expect(html).toContain('<p class="control-note" id="warm-note" role="status"></p>');
     expect(html).toContain("<span>Easy mile pace</span>");
   });

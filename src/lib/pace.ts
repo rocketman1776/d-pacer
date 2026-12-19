@@ -17,11 +17,12 @@ export const RACES = [
 
 export type RaceId = (typeof RACES)[number]["id"];
 
+/** The pacings in the order they are offered. Ids are saved in runs and links: never change them. */
 export const STRATEGIES: { id: Strategy; name: string; description: string }[] = [
   { id: "even", name: "Steady pace", description: "One even effort the whole way" },
-  { id: "positive", name: "Fast start, ease off", description: "Bank a little early, ease later" },
   { id: "negative", name: "Finish faster", description: "Start easy, run the second half quicker" },
   { id: "progression", name: "Speed up in steps", description: "Hold a pace, then step it up" },
+  { id: "positive", name: "Fast start, ease off", description: "Bank a little early, ease later" },
 ];
 
 export const MIN_DISTANCE = 1;
@@ -103,27 +104,44 @@ function accumulate(distances: number[], paces: number[]): Split[] {
   });
 }
 
+/** The slowest an easy first unit can be, seconds per unit: a 30:00 mile, an 18:38 km. */
+export const WALK_LIMIT: Record<Unit, number> = { mi: 1800, km: 1118 };
+
 export type WarmUpRange = {
   /** Fastest allowed warm-up pace: the goal's average pace. */
   min: number;
   /** Slowest allowed warm-up pace, in whole seconds. */
   max: number;
+  /** True when `max` is the walk limit rather than the rest-of-race limit. */
+  walk: boolean;
+  /** Slowest pace with no warning, in whole seconds: above it the rest averages over 5% faster than goal pace. */
+  warn: number;
   /** The goal's average pace, seconds per unit. */
   goalPace: number;
 };
 
 /**
- * Pace range for the warm-up (easy first) unit, in seconds per display unit.
- * Pace Designer's rule (DPA-4): offered only for races of 3 units or more with a goal.
- * With N units and goal pace P, the slowest is floor(P × (1 + min(20%, 3% × (N − 1)))):
- * the easy unit is never more than 20% slower than goal pace, and the rest of the race
- * never has to average more than 3% faster than it. The fastest is P itself.
+ * Pace range for the warm-up (easy first) unit, in seconds per display unit (DPA-8, Pace Designer).
+ * Offered only for races of 3 units or more with a goal. With N units, R = N − 1 and goal pace P:
+ * - fastest: P;
+ * - slowest: min(floor(P × (1 + 0.2 × R)), the walk limit), so the rest of the race never has to
+ *   average more than about 17% faster than goal pace;
+ * - a warning above floor(P × (1 + 0.05 × R)), where the rest averages over 5% faster.
+ * Without a unit there's no walk limit (only planFor's callers know it; it always passes one).
  */
-export function warmUpRange(totalUnits: number, goalSeconds: number): WarmUpRange | null {
+export function warmUpRange(totalUnits: number, goalSeconds: number, unit?: Unit): WarmUpRange | null {
   if (!(totalUnits >= 3 - EPSILON) || !(goalSeconds > 0)) return null;
   const goalPace = goalSeconds / totalUnits;
-  const slowdown = Math.min(0.2, 0.03 * (totalUnits - 1));
-  return { min: goalPace, max: Math.floor(goalPace * (1 + slowdown)), goalPace };
+  const rest = totalUnits - 1;
+  const restLimit = Math.floor(goalPace * (1 + 0.2 * rest));
+  const walkLimit = unit ? WALK_LIMIT[unit] : Infinity;
+  return {
+    min: goalPace,
+    max: Math.min(restLimit, walkLimit),
+    walk: walkLimit < restLimit,
+    warn: Math.floor(goalPace * (1 + 0.05 * rest)),
+    goalPace,
+  };
 }
 
 /** The warm-up pace the plan uses: the saved pace held inside the range. */
@@ -136,22 +154,57 @@ export function defaultWarmUp(range: WarmUpRange) {
   return Math.min(Math.round(range.goalPace * 1.1), range.max);
 }
 
+/** The average pace of the rest of the race, seconds per unit, after a warm-up unit at `warmUp`. */
+export function restPace(warmUp: number, totalUnits: number, goalSeconds: number) {
+  return (goalSeconds - warmUp) / (totalUnits - 1);
+}
+
+/**
+ * How much faster than goal pace the rest of the race averages, as a whole percent rounded up
+ * (Pace Designer, DPA-8): 4.98% says 5% and 5.01% says 6%. The 1e-6 keeps an exact whole number
+ * from going up one.
+ */
+export function fasterPercent(rest: number, goalPace: number) {
+  return Math.ceil((1 - rest / goalPace) * 100 - 1e-6);
+}
+
+/** The fastest pace after the warm-up split, seconds per unit, including a partial last split. */
+export function fastestAfterWarmUp(plan: Split[]) {
+  const rest = plan.slice(1);
+  return rest.length ? Math.min(...rest.map((split) => split.pace)) : null;
+}
+
 /**
  * The warm-up as the planner shows and uses it, or null when it isn't offered.
  * `seconds` is the pace in the field: what the runner typed (`set`), or else the default.
- * `plan` is that pace held inside the range, and `limit` says which end held it.
+ * `plan` is the pace the plan uses, and `limit` says why it's noted:
+ * - "held": a saved pace now past the slowest (the goal, distance or unit changed), planned at the slowest;
+ * - "floored": faster than goal pace, planned at goal pace;
+ * - "warn": planned as typed, but the rest of the race averages over 5% faster than goal pace.
  */
-export function warmUpField(saved: number, set: boolean, totalUnits: number, goalSeconds: number) {
-  const range = warmUpRange(totalUnits, goalSeconds);
+export function warmUpField(saved: number, set: boolean, totalUnits: number, goalSeconds: number, unit?: Unit) {
+  const range = warmUpRange(totalUnits, goalSeconds, unit);
   if (!range) return null;
   const seconds = set ? saved : defaultWarmUp(range);
-  const limit: "capped" | "floored" | null = seconds > range.max ? "capped" : seconds < range.min ? "floored" : null;
-  return { range, seconds, plan: clampWarmUp(seconds, range), limit };
+  const plan = clampWarmUp(seconds, range);
+  const limit: "held" | "floored" | "warn" | null =
+    seconds > range.max ? "held" : seconds < range.min ? "floored" : plan > range.warn ? "warn" : null;
+  return { range, seconds, plan, limit, rest: restPace(plan, totalUnits, goalSeconds) };
+}
+
+/**
+ * Whether a typed warm-up pace is refused (it is never saved): past the walk limit, or so slow the
+ * rest of the race couldn't keep up. "rest" is named first when both hold and the rest-of-race
+ * limit is the tighter one, so the runner learns the slowest pace that works.
+ */
+export function warmUpBlock(seconds: number, range: WarmUpRange): "walk" | "rest" | null {
+  if (!(seconds > range.max)) return null;
+  return range.walk ? "walk" : "rest";
 }
 
 /** The warm-up pace to hand to generatePlan (which holds it inside the range). */
-export function warmUpForPlan(saved: number, set: boolean, totalUnits: number, goalSeconds: number) {
-  return warmUpField(saved, set, totalUnits, goalSeconds)?.seconds ?? saved;
+export function warmUpForPlan(saved: number, set: boolean, totalUnits: number, goalSeconds: number, unit?: Unit) {
+  return warmUpField(saved, set, totalUnits, goalSeconds, unit)?.seconds ?? saved;
 }
 
 export function generatePlan({
@@ -161,6 +214,7 @@ export function generatePlan({
   strength,
   holdUnits,
   warmUpSeconds,
+  unit,
 }: {
   totalUnits: number;
   goalSeconds: number;
@@ -170,6 +224,8 @@ export function generatePlan({
   holdUnits: number;
   /** Seconds for the first full unit. Omitted when the warm-up mile is off. */
   warmUpSeconds?: number;
+  /** The display unit, for the warm-up's walk limit. */
+  unit?: Unit;
 }): Split[] {
   const distances = planDistances(totalUnits, strategy);
   if (distances.length === 0 || !(goalSeconds > 0)) return [];
@@ -177,7 +233,7 @@ export function generatePlan({
   const intensity = strength / 100;
   const hold = Math.max(1, Math.min(holdUnits, maxHoldUnits(totalUnits)));
   const warmUpDistance = distances[0];
-  const range = warmUpRange(totalUnits, goalSeconds);
+  const range = warmUpRange(totalUnits, goalSeconds, unit);
   const useWarmUp =
     warmUpSeconds != null && warmUpSeconds > 0 && range != null && warmUpDistance >= 1 - EPSILON;
 

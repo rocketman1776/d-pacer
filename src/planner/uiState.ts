@@ -23,3 +23,18 @@ export function restoreUi(current: PlannerUi, saved: Pick<PlannerUi, "activeRunI
 export function adjustTakesFocus(wasOpen: boolean, ui: Pick<PlannerUi, "adjustOpen" | "adjustQuiet">) {
   return ui.adjustOpen && !wasOpen && !ui.adjustQuiet;
 }
+
+/**
+ * When this changes, Adjust drops a warm-up pace still being typed, with its error (a typo or a refused
+ * pace): it lives only while Adjust is open, for the warm-up the plan shows. So closing Adjust (Done,
+ * Escape, a click outside, Start over), turning the easy first unit off, or a goal or unit change all
+ * show the pace the plan uses again on the next look.
+ */
+export function warmDraftKey(
+  adjustOpen: boolean,
+  warmUpEnabled: boolean,
+  shownSeconds: number | undefined,
+  unit: string,
+) {
+  return `${adjustOpen}|${warmUpEnabled}|${shownSeconds ?? ""}|${unit}`;
+}

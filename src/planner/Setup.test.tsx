@@ -36,7 +36,7 @@ function sentence(html: string) {
   return p
     .replace(/<label[\s\S]*?<\/label>/, "")
     .replace(/<input[^>]*value="([^"]*)"[^>]*\/>/, "$1")
-    .replace(/<span id="warm-tail" hidden="">[\s\S]*?<\/button><\/span>/, "")
+    .replace(/<span id="warm-tail" hidden="">[\s\S]*?<\/button>\.<\/span><\/span>/, "")
     .replace(/<[^>]+>/g, "")
     .replace(/&#x27;/g, "'");
 }
@@ -101,9 +101,19 @@ describe("the sentence", () => {
     const html = render({ ...MARATHON, warmUpEnabled: true }, { ui: { adjustOpen: true } });
     expect(tag(html, "warm-tail")).not.toContain("hidden");
     expect(html).toMatch(
-      /, after an <button class="word word-sm" id="w-warm"[^>]*aria-expanded="true"[^>]*>easy first mile<\/button><\/span>\./,
+      /,<\/span><span id="warm-tail"> after an <span class="stick"><button class="word word-sm" id="w-warm"[^>]*aria-expanded="true"[^>]*>easy first mile<\/button>\.<\/span><\/span>/,
     );
     expect(tag(html, "w-pace")).toContain('class="word is-open"');
+  });
+
+  it("keeps the punctuation after the pacing words on their line (DPA-8)", () => {
+    // Warm-up off: the full stop sits with the pacing word; on: its comma does, and the stop sits with the tail.
+    expect(render(MARATHON)).toMatch(/<span class="stick"><button[^>]*id="w-pace"[^>]*>[^<]*<\/button>\.<\/span>/);
+    const warm = render({ ...MARATHON, warmUpEnabled: true });
+    expect(warm).toMatch(/<span class="stick"><button[^>]*id="w-pace"[^>]*>[^<]*<\/button>,<\/span>/);
+    expect(warm).toMatch(/<span class="stick"><button[^>]*id="w-warm"[^>]*>[^<]*<\/button>\.<\/span>/);
+    expect(sentence(warm)).toBe("I'm running a marathon in 3:30:00, at a steady pace, after an easy first mile.");
+    expect(sentence(render({ ...MARATHON, planMode: "manual" }))).toBe("I'm running a marathon in 3:30:00, with splits set by hand.");
   });
 
   it("hides the warm-up tail when it is off", () => {

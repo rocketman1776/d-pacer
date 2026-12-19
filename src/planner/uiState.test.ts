@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlannerUi } from "./types";
-import { adjustTakesFocus, patchUi, restoreUi } from "./uiState";
+import { adjustTakesFocus, patchUi, restoreUi, warmDraftKey } from "./uiState";
 
 const UI: PlannerUi = { adjustOpen: false, planView: "table", showAll: false, activeRunId: "", status: "", statusUrl: "" };
 
@@ -35,5 +35,24 @@ describe("Adjust focus on open (DPA-5 L5)", () => {
     const restored = restoreUi(UI, { activeRunId: "", adjustOpen: false, planView: "table", showAll: false });
     expect(restored.adjustOpen).toBe(false);
     expect(adjustTakesFocus(false, restored)).toBe(false);
+  });
+});
+
+describe("warmDraftKey", () => {
+  const open = warmDraftKey(true, true, 637, "mi");
+
+  it("changes when Adjust closes, so a refused or mistyped pace is dropped (DPA-8 L1)", () => {
+    // Done, Escape, a click outside and Start over all close Adjust; Undo reopens it from closed.
+    expect(warmDraftKey(false, true, 637, "mi")).not.toBe(open);
+  });
+
+  it("changes when the warm-up is turned off, or the shown pace or unit changes", () => {
+    expect(warmDraftKey(true, false, 637, "mi")).not.toBe(open);
+    expect(warmDraftKey(true, true, 640, "mi")).not.toBe(open);
+    expect(warmDraftKey(true, true, 637, "km")).not.toBe(open);
+  });
+
+  it("stays put while the runner is still typing in an open panel", () => {
+    expect(warmDraftKey(true, true, 637, "mi")).toBe(open);
   });
 });

@@ -21,7 +21,8 @@
     "https://static.cloudflareinsights.com",
     "https://clerk.dpacer.app",
     "https://challenges.cloudflare.com",
-    "https://*.protect.clerk.com"
+    "https://*.protect.clerk.com",
+    "https://www.googletagmanager.com"
   ],
   "style-src": [
     "'self'",
@@ -31,7 +32,10 @@
     "'self'",
     "data:",
     "blob:",
-    "https://img.clerk.com"
+    "https://img.clerk.com",
+    "https://*.google-analytics.com",
+    "https://*.analytics.google.com",
+    "https://www.googletagmanager.com"
   ],
   "font-src": [
     "'self'"
@@ -40,7 +44,10 @@
     "'self'",
     "https://cloudflareinsights.com",
     "https://clerk.dpacer.app",
-    "https://*.protect.clerk.com:*"
+    "https://*.protect.clerk.com:*",
+    "https://*.google-analytics.com",
+    "https://*.analytics.google.com",
+    "https://www.googletagmanager.com"
   ],
   "worker-src": [
     "'self'",

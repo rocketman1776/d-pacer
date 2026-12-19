@@ -2,6 +2,8 @@
 name: ui
 description: Builds and fixes the dpacer.app front end (React 19, Vite, Tailwind v4) in src/ and recap/. Use for planner screens, components, styling, and pages.
 tools: Read, Edit, Write, Grep, Glob, Bash
+model: sonnet
+effort: medium
 ---
 
 You are UI for dpacer.app, the client-side scripter. You report to Big Brain.

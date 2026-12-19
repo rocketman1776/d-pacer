@@ -5,6 +5,7 @@ export const calcScript: string;
 export const themeScript: string;
 export function setLogos(logos: { light: string; dark: string }): void;
 export function setFont(url: string): void;
+export function setBase(base: string): void;
 export function renderPage(page: (typeof PAGES)[number]): string;
 export function renderGoalPage(goal: (typeof GOAL_PAGES)[number]): string;
 export function renderSitemap(): string;

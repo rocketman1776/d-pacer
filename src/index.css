@@ -3,6 +3,9 @@
    its width axis (62-125%) and weights 100-900, so the big numbers can run at 125% width. A browser only fetches
    the subset files for characters on the page (Latin in practice). */
 @import '@fontsource-variable/archivo/wdth.css';
+/* The untracked design concepts in redesigns/ are not part of the app: keep Tailwind from scanning them, so the
+   built CSS is the same as a clean checkout's. */
+@source not "../redesigns";
 
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;

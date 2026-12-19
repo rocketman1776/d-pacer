@@ -18,13 +18,23 @@ let FONT_URL = "/archivo-latin-wdth-normal.woff2";
 export function setFont(url) {
   FONT_URL = url;
 }
+/** Where the site is served: "/" for live, "/beta/" for the beta copies. Every internal link and file follows it.
+    The beta copies are noindexed, so they carry no canonical, og:url or JSON-LD url pointing at the live page:
+    with noindex that would be a mixed signal. */
+let BASE = "/";
+export function setBase(base) {
+  BASE = base;
+}
+const isLive = () => BASE === "/";
+/** The canonical and og:url tags: live pages only. */
+const ownUrlTags = (url) => (isLive() ? { canonical: `<link rel="canonical" href="${url}" />\n`, og: `<meta property="og:url" content="${url}" />\n` } : { canonical: "", og: "" });
 
 const SUN = '<svg class="sun" aria-hidden="true" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/></svg>';
 const MOON = '<svg class="moon" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/></svg>';
 
 const headerHtml = () => `<header>
-<a class="logo-link" href="/" aria-label="DPACER"><span class="logo" role="img" aria-label="DPACER"></span></a>
-<nav class="top"><a href="/">Race planner</a><a href="/recap/">Yearly recap</a><button id="theme" class="theme-button" type="button" aria-label="Switch to dark mode">${MOON}${SUN}</button></nav>
+<a class="logo-link" href="${BASE}" aria-label="DPACER"><span class="logo" role="img" aria-label="DPACER"></span></a>
+<nav class="top"><a href="${BASE}">Race planner</a><a href="${BASE}recap/">Yearly recap</a><button id="theme" class="theme-button" type="button" aria-label="Switch to dark mode">${MOON}${SUN}</button></nav>
 </header>`;
 
 
@@ -253,7 +263,7 @@ html[data-theme=dark] .theme-button .sun{display:block}
 
 function plannerLink(page, seconds) {
   const params = new URLSearchParams({ d: page.id, u: "mi", m: "generated", g: "finish", t: String(seconds) });
-  return `${SITE}/?${params.toString()}`;
+  return `${SITE}${BASE}?${params.toString()}`;
 }
 
 export function renderPage(page) {
@@ -291,7 +301,7 @@ export function renderPage(page) {
       "@context": "https://schema.org",
       "@type": "WebApplication",
       name: `DPACER ${page.name} pace calculator`,
-      url,
+      ...(isLive() ? { url } : {}),
       applicationCategory: "SportsApplication",
       operatingSystem: "Any",
       description: page.description,
@@ -310,8 +320,8 @@ export function renderPage(page) {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}/` },
-        { "@type": "ListItem", position: 2, name: `${page.name} pace calculator`, item: url },
+        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}${BASE}` },
+        { "@type": "ListItem", position: 2, name: `${page.name} pace calculator`, item: `${SITE}${BASE}${page.slug}/` },
       ],
     },
   ]
@@ -319,7 +329,7 @@ export function renderPage(page) {
     .join("\n");
 
   const otherLinks = PAGES.filter((p) => p.slug !== page.slug)
-    .map((p) => `<a href="/${p.slug}/">${esc(p.name)} pace calculator</a>`)
+    .map((p) => `<a href="${BASE}${p.slug}/">${esc(p.name)} pace calculator</a>`)
     .join("");
 
   const g = {
@@ -335,21 +345,19 @@ export function renderPage(page) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${esc(page.title)}</title>
 <meta name="description" content="${esc(page.description)}" />
-<link rel="canonical" href="${url}" />
-<meta property="og:type" content="website" />
+${ownUrlTags(url).canonical}<meta property="og:type" content="website" />
 <meta property="og:site_name" content="DPACER" />
 <meta property="og:title" content="${esc(page.title)}" />
 <meta property="og:description" content="${esc(page.description)}" />
-<meta property="og:url" content="${url}" />
-<meta property="og:image" content="${SITE}/og-image.png" />
+${ownUrlTags(url).og}<meta property="og:image" content="${SITE}/og-image.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="${SITE}/og-image.png" />
-<link rel="icon" href="/favicon.ico" sizes="48x48" />
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<script src="/seo-theme.js"></script>
+<link rel="icon" href="${BASE}favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" sizes="192x192" href="${BASE}icon-192.png" />
+<link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png" />
+<script src="${BASE}seo-theme.js"></script>
 <link rel="preload" href="${FONT_URL}" as="font" type="font/woff2" crossorigin>
 <style>${css()}</style>
 ${jsonLd}
@@ -361,7 +369,7 @@ ${headerHtml()}
 <h1>${esc(page.h1)}</h1>
 <p>${esc(page.intro)}</p>
 
-<section class="card" aria-label="${esc(page.name)} pace calculator" id="calc" data-meters="${page.meters}" data-link="${SITE}/?d=${page.id}&amp;u=mi&amp;m=generated&amp;g=finish&amp;t=">
+<section class="card" aria-label="${esc(page.name)} pace calculator" id="calc" data-meters="${page.meters}" data-link="${SITE}${BASE}?d=${page.id}&amp;u=mi&amp;m=generated&amp;g=finish&amp;t=">
 <div class="fields">
 <div><label for="h">Hours</label><input id="h" type="number" inputmode="numeric" min="0" max="23" value="${g.h}" /></div>
 <div><label for="m">Minutes</label><input id="m" type="number" inputmode="numeric" min="0" max="59" value="${g.m}" /></div>
@@ -402,7 +410,7 @@ ${headerHtml()}
 
 <h2>Plan your ${esc(nm)} pacing strategy</h2>
 <p>A single average pace is only the start. DPACER builds a mile-by-mile or kilometer-by-kilometer plan from your goal time using any of these strategies, and lets you download or send the plan to your Garmin watch.</p>
-<p><a class="cta" href="${SITE}/">Open the DPACER race planner</a></p>
+<p><a class="cta" href="${SITE}${BASE}">Open the DPACER race planner</a></p>
 
 <h2>Frequently asked questions</h2>
 ${faqHtml}
@@ -411,9 +419,9 @@ ${goalLinks(page)}
 <h2>More pace calculators</h2>
 <div class="links">${otherLinks}</div>
 </main>
-<footer><a href="/">DPACER</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>
+<footer><a href="${BASE}">DPACER</a> · <a href="${BASE}privacy">Privacy</a> · <a href="${BASE}terms">Terms</a></footer>
 </div>
-<script src="/seo-calc.js" defer></script>
+<script src="${BASE}seo-calc.js" defer></script>
 </body>
 </html>
 `;
@@ -463,7 +471,7 @@ export const GOAL_PAGES = GOAL_LIST.map(([distance, slug, label, seconds]) => {
 function goalLinks(page) {
   const goals = GOAL_PAGES.filter((g) => g.race.id === page.id);
   if (!goals.length) return "";
-  const links = goals.map((g) => `<a href="/${g.slug}/">${esc(g.goalName)} pace</a>`).join("");
+  const links = goals.map((g) => `<a href="${BASE}${g.slug}/">${esc(g.goalName)} pace</a>`).join("");
   return `<h2>Popular ${esc(page.name)} goal times</h2>\n<div class="links">${links}</div>`;
 }
 
@@ -518,9 +526,9 @@ export function renderGoalPage(goal) {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}/` },
-        { "@type": "ListItem", position: 2, name: `${race.name} pace calculator`, item: `${SITE}/${race.slug}/` },
-        { "@type": "ListItem", position: 3, name: `${goalName} pace`, item: url },
+        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}${BASE}` },
+        { "@type": "ListItem", position: 2, name: `${race.name} pace calculator`, item: `${SITE}${BASE}${race.slug}/` },
+        { "@type": "ListItem", position: 3, name: `${goalName} pace`, item: `${SITE}${BASE}${goal.slug}/` },
       ],
     },
   ]
@@ -528,7 +536,7 @@ export function renderGoalPage(goal) {
     .join("\n");
 
   const siblings = GOAL_PAGES.filter((g) => g.race.id === race.id && g.slug !== goal.slug)
-    .map((g) => `<a href="/${g.slug}/">${esc(g.goalName)} pace</a>`)
+    .map((g) => `<a href="${BASE}${g.slug}/">${esc(g.goalName)} pace</a>`)
     .join("");
 
   return `<!doctype html>
@@ -538,21 +546,19 @@ export function renderGoalPage(goal) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}" />
-<link rel="canonical" href="${url}" />
-<meta property="og:type" content="website" />
+${ownUrlTags(url).canonical}<meta property="og:type" content="website" />
 <meta property="og:site_name" content="DPACER" />
 <meta property="og:title" content="${esc(title)}" />
 <meta property="og:description" content="${esc(description)}" />
-<meta property="og:url" content="${url}" />
-<meta property="og:image" content="${SITE}/og-image.png" />
+${ownUrlTags(url).og}<meta property="og:image" content="${SITE}/og-image.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="${SITE}/og-image.png" />
-<link rel="icon" href="/favicon.ico" sizes="48x48" />
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<script src="/seo-theme.js"></script>
+<link rel="icon" href="${BASE}favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" sizes="192x192" href="${BASE}icon-192.png" />
+<link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png" />
+<script src="${BASE}seo-theme.js"></script>
 <link rel="preload" href="${FONT_URL}" as="font" type="font/woff2" crossorigin>
 <style>${css()}</style>
 ${jsonLd}
@@ -591,9 +597,9 @@ ${headerHtml()}
 ${faqHtml}
 
 <h2>More ${esc(race.name)} goal times</h2>
-<div class="links"><a href="/${race.slug}/">${esc(race.name)} pace calculator</a>${siblings}</div>
+<div class="links"><a href="${BASE}${race.slug}/">${esc(race.name)} pace calculator</a>${siblings}</div>
 </main>
-<footer><a href="/">DPACER</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>
+<footer><a href="${BASE}">DPACER</a> · <a href="${BASE}privacy">Privacy</a> · <a href="${BASE}terms">Terms</a></footer>
 </div>
 </body>
 </html>

@@ -262,7 +262,8 @@ html[data-theme=dark] .theme-button .sun{display:block}
 `;
 
 function plannerLink(page, seconds) {
-  const params = new URLSearchParams({ d: page.id, u: "mi", m: "generated", g: "finish", t: String(seconds) });
+  // An empty s= opens the planner with no pacing picked, so the runner picks one (DPA-10).
+  const params = new URLSearchParams({ d: page.id, u: "mi", m: "generated", g: "finish", t: String(seconds), s: "" });
   return `${SITE}${BASE}?${params.toString()}`;
 }
 
@@ -369,7 +370,7 @@ ${headerHtml()}
 <h1>${esc(page.h1)}</h1>
 <p>${esc(page.intro)}</p>
 
-<section class="card" aria-label="${esc(page.name)} pace calculator" id="calc" data-meters="${page.meters}" data-link="${SITE}${BASE}?d=${page.id}&amp;u=mi&amp;m=generated&amp;g=finish&amp;t=">
+<section class="card" aria-label="${esc(page.name)} pace calculator" id="calc" data-meters="${page.meters}" data-link="${SITE}${BASE}?d=${page.id}&amp;u=mi&amp;m=generated&amp;g=finish&amp;s=&amp;t=">
 <div class="fields">
 <div><label for="h">Hours</label><input id="h" type="number" inputmode="numeric" min="0" max="23" value="${g.h}" /></div>
 <div><label for="m">Minutes</label><input id="m" type="number" inputmode="numeric" min="0" max="59" value="${g.m}" /></div>

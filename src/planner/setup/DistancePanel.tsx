@@ -7,6 +7,8 @@ export interface DistancePanelProps {
   open: boolean;
   /** A chip was picked: a preset or "custom" (Other). */
   onRace: (race: RaceId | "custom") => void;
+  /** Enter in the Other field: the distance is set, as a chip pick sets it. */
+  onCustomDone?: () => void;
   /** A distance from 1 to 200 was typed in the Other field. */
   onCustomDistance: (distance: number) => void;
   onCustomUnit: (unit: Unit) => void;
@@ -15,7 +17,7 @@ export interface DistancePanelProps {
 const validDistance = (d: number) => Number.isFinite(d) && d >= MIN_DISTANCE && d <= MAX_DISTANCE;
 
 /** The distance picker under the sentence: the preset chips, Other, and the Other distance and unit. */
-export default function DistancePanel({ state, open, onRace, onCustomDistance, onCustomUnit }: DistancePanelProps) {
+export default function DistancePanel({ state, open, onRace, onCustomDone, onCustomDistance, onCustomUnit }: DistancePanelProps) {
   const unit = state.unit;
   const other = state.race === "custom";
   return (
@@ -49,16 +51,19 @@ export default function DistancePanel({ state, open, onRace, onCustomDistance, o
           <span className="chip-len">1 to 200</span>
         </button>
       </div>
-      {other && <OtherRow state={state} onCustomDistance={onCustomDistance} onCustomUnit={onCustomUnit} />}
+      {other && (
+        <OtherRow state={state} onCustomDone={onCustomDone} onCustomDistance={onCustomDistance} onCustomUnit={onCustomUnit} />
+      )}
     </div>
   );
 }
 
 function OtherRow({
   state,
+  onCustomDone,
   onCustomDistance,
   onCustomUnit,
-}: Pick<DistancePanelProps, "state" | "onCustomDistance" | "onCustomUnit">) {
+}: Pick<DistancePanelProps, "state" | "onCustomDone" | "onCustomDistance" | "onCustomUnit">) {
   // The field keeps what was typed; only a distance from 1 to 200 reaches the plan.
   const [text, setText] = useState(() => formatCustomDistance(state.customDistance));
   const [seen, setSeen] = useState(state.customDistance);
@@ -84,6 +89,12 @@ function OtherRow({
           autoComplete="off"
           value={shown}
           aria-describedby="custom-help"
+          enterKeyHint="next"
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || !valid) return;
+            event.preventDefault();
+            onCustomDone?.();
+          }}
           onChange={(event) => {
             const value = event.target.value;
             setText(value);

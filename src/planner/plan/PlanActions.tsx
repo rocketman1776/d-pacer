@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { SendState } from "../useGarminSend";
 import { PrintIcon, SaveIcon, ShareIcon, WatchIcon } from "./icons";
 
@@ -17,7 +17,8 @@ export interface PlanActionsProps {
   status: string;
   statusUrl: string;
   signedIn: boolean;
-  signInButton?: ReactNode;
+  /** Wraps a button so a tap opens Clerk's sign-in (Clerk's SignInButton); undefined when Clerk is off. */
+  signIn?: (button: ReactElement) => ReactNode;
   activeRunName?: string;
   savedCount: number;
   maxSaved: number;
@@ -74,7 +75,7 @@ function SendNote({ send, onRetry, onShowInMiles }: { send: SendState | null; on
 }
 
 export default function PlanActions(props: PlanActionsProps) {
-  const { signedIn, signInButton, activeRunName, saving, send, connected } = props;
+  const { signedIn, signIn, activeRunName, saving, send, connected } = props;
   const [signinAsk, setSigninAsk] = useState(false);
   const opener = useRef<string>("");
   const sending = send?.kind === "sending";
@@ -102,21 +103,22 @@ export default function PlanActions(props: PlanActionsProps) {
     if (retry) document.getElementById("send-watch")?.focus();
   };
 
-  const watch = !signedIn ? (
+  // Signed out, Send to watch opens Clerk's sign-in straight away (the plan is kept in this browser, so it is
+  // still here after). Without Clerk there is nothing to open: the tap says why instead.
+  const watchSignIn = (
     <button
-      className="btn btn-line"
+      className="btn btn-fill"
       data-action="watch-signin"
       id="send-watch"
-      key="watch"
-      onClick={() => {
-        setSigninAsk(true);
-        requestAnimationFrame(() => document.querySelector<HTMLElement>(".signin-ask button")?.focus());
-      }}
+      onClick={signIn ? undefined : () => setSigninAsk(true)}
       type="button"
     >
       <WatchIcon />
       Send to watch
     </button>
+  );
+  const watch = !signedIn ? (
+    <Fragment key="watch">{signIn ? signIn(watchSignIn) : watchSignIn}</Fragment>
   ) : connected ? (
     <button
       aria-disabled={sending ? "true" : undefined}
@@ -150,9 +152,9 @@ export default function PlanActions(props: PlanActionsProps) {
     </button>
   );
 
-  // Signed in, Send to watch is the big tile. Signed out, printing is the free action, so it leads.
+  // Send to watch is the big tile, signed in or out (signed out it leads to sign-in); printing follows, free.
   const print = (
-    <button className={`btn ${signedIn ? "btn-line" : "btn-fill"}`} data-action="print" id="print-btn" key="print" onClick={props.onPrint} type="button">
+    <button className="btn btn-line" data-action="print" id="print-btn" key="print" onClick={props.onPrint} type="button">
       <PrintIcon />
       Print pace band
     </button>
@@ -192,7 +194,7 @@ export default function PlanActions(props: PlanActionsProps) {
   return (
     <>
       <div className="actions">
-        {signedIn ? [watch, print] : [print, watch]}
+        {[watch, print]}
         <button
           className="btn btn-line"
           data-action="share"
@@ -213,7 +215,6 @@ export default function PlanActions(props: PlanActionsProps) {
       {!signedIn && signinAsk && (
         <div className="signin-ask" role="status">
           <p>Sign in to send this plan to your Garmin watch.</p>
-          {signInButton}
         </div>
       )}
       <SendNote onRetry={() => sendCurrent(true)} onShowInMiles={props.onShowInMiles} send={send} />

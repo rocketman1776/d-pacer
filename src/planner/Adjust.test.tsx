@@ -5,10 +5,13 @@ import { planView } from "../lib/planView";
 import Adjust from "./Adjust";
 import type { PlannerUi } from "./types";
 
+/** Most plans here have a pacing and a mode (finish time / average pace) picked; DEFAULT_STATE has neither (DPA-10). */
+const PICKED: PlanState = { ...DEFAULT_STATE, strategySet: true, goalTypeSet: true };
+
 const UI: PlannerUi = { adjustOpen: true, planView: "table", showAll: false, activeRunId: "", status: "", statusUrl: "" };
-const MARATHON: PlanState = { ...DEFAULT_STATE, race: "marathon", finishSeconds: 12600 };
+const MARATHON: PlanState = { ...PICKED, race: "marathon", finishSeconds: 12600 };
 /** A 5K with a 20:00 goal in miles: goal pace 6:26, slowest warm-up 9:08. */
-const FIVE_K: PlanState = { ...DEFAULT_STATE, race: "5k", finishSeconds: 1200, warmUpEnabled: true };
+const FIVE_K: PlanState = { ...PICKED, race: "5k", finishSeconds: 1200, warmUpEnabled: true };
 
 function render(state: PlanState, ui: Partial<PlannerUi> = {}) {
   return renderToStaticMarkup(
@@ -64,7 +67,7 @@ describe("Adjust", () => {
   });
 
   it("names the halves for a one-split race", () => {
-    const state: PlanState = { ...DEFAULT_STATE, race: "custom", customDistance: 1, finishSeconds: 480, strategy: "negative" };
+    const state: PlanState = { ...PICKED, race: "custom", customDistance: 1, finishSeconds: 480, strategy: "negative" };
     const html = render(state);
     expect(text(html)).toMatch(/first half [+−]\d:\d\d, second half [+−]\d:\d\d/);
     expect(html).toContain("A race this short splits into two halves");
@@ -83,7 +86,7 @@ describe("Adjust", () => {
   it("offers the easy first mile only for 3 units or more with a goal", () => {
     expect(render(MARATHON)).toContain("Easy first mile");
     expect(render({ ...MARATHON, finishSeconds: 0 })).not.toContain("Easy first mile");
-    expect(render({ ...DEFAULT_STATE, race: "custom", customDistance: 2, finishSeconds: 900 })).not.toContain("Easy first mile");
+    expect(render({ ...PICKED, race: "custom", customDistance: 2, finishSeconds: 900 })).not.toContain("Easy first mile");
     expect(render({ ...MARATHON, warmUpEnabled: true, planMode: "manual" })).not.toContain("Easy first mile");
     // Off: no pace field.
     expect(render(MARATHON)).not.toContain('id="warm-pace"');
@@ -98,7 +101,7 @@ describe("Adjust", () => {
   });
 
   it("names the fastest split when the pacing shapes the rest of the race (DPA-8 round 1)", () => {
-    const half: PlanState = { ...DEFAULT_STATE, race: "half", unit: "km", finishSeconds: 6300, warmUpEnabled: true, warmUpSet: true, warmUpSeconds: 1118 };
+    const half: PlanState = { ...PICKED, race: "half", unit: "km", finishSeconds: 6300, warmUpEnabled: true, warmUpSet: true, warmUpSeconds: 1118 };
     const note = (state: PlanState) => text(render(state).match(/<p class="control-note" id="warm-note" role="status">(.*?)<\/p>/)![1]);
     expect(note({ ...half, strategy: "positive" })).toBe(
       "To still finish in 1:45:00, the rest of your race averages 4:18 /km, 14% faster than goal pace. Your fastest km is 4:06 /km.",
@@ -110,7 +113,7 @@ describe("Adjust", () => {
   });
 
   it("rounds the percent up: 10:41 on a 30:00 5K says 6%, 11:00 says 7%, 10:40 doesn't warn", () => {
-    const fiveK: PlanState = { ...DEFAULT_STATE, race: "5k", unit: "mi", finishSeconds: 1800, strategy: "even", warmUpEnabled: true, warmUpSet: true };
+    const fiveK: PlanState = { ...PICKED, race: "5k", unit: "mi", finishSeconds: 1800, strategy: "even", warmUpEnabled: true, warmUpSet: true };
     const note = (seconds: number) =>
       text(render({ ...fiveK, warmUpSeconds: seconds }).match(/<p class="control-note" id="warm-note" role="status">(.*?)<\/p>/)![1]);
     expect(note(641)).toBe("To still finish in 30:00, the rest of your race averages 9:10 /mi, 6% faster than goal pace.");
@@ -142,5 +145,17 @@ describe("Adjust", () => {
     expect(html).toMatch(/id="warm-pace"[^>]*value="7:05"/);
     expect(html).toContain('<p class="control-note" id="warm-note" role="status"></p>');
     expect(html).toContain("<span>Easy mile pace</span>");
+  });
+});
+
+describe("Adjust with no pacing picked (DPA-10)", () => {
+  const NONE: PlanState = { ...DEFAULT_STATE, race: "marathon", finishSeconds: 12600 };
+
+  it("presses no pacing, says none is picked, and offers nothing to tune", () => {
+    const html = render(NONE);
+    expect(html).toContain('aria-label="Pacing, none picked yet"');
+    expect(html).not.toContain('aria-pressed="true"');
+    expect(html).not.toContain('id="strength"');
+    expect(render({ ...NONE, strategy: "progression" })).not.toContain("hold");
   });
 });

@@ -3,6 +3,7 @@ import { DEFAULT_STATE, type PlanState } from "../../lib/planState";
 import { planView } from "../../lib/planView";
 import {
   articleFor,
+  modeWord,
   blockedMove,
   distanceWord,
   goalFieldText,
@@ -152,5 +153,14 @@ describe("the ruler", () => {
     expect(tunerHelp(slow, planView(slow), spec, true)).toBe(
       "Your goal is past the slow end of the ruler, so only faster moves bring it back. Drag the ruler or tap minus and plus. Finish time on top, pace per mile underneath. Or tap Type it.",
     );
+  });
+});
+
+describe("modeWord (DPA-10)", () => {
+  it('says "finishing" until a mode is chosen, then "in" a time or "at" a pace', () => {
+    expect(modeWord(DEFAULT_STATE)).toBe("finishing");
+    expect(modeWord({ ...DEFAULT_STATE, goalType: "pace" })).toBe("finishing");
+    expect(modeWord({ ...DEFAULT_STATE, goalTypeSet: true })).toBe("in");
+    expect(modeWord({ ...DEFAULT_STATE, goalTypeSet: true, goalType: "pace" })).toBe("at");
   });
 });

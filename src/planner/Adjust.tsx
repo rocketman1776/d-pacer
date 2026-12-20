@@ -86,8 +86,10 @@ export default function Adjust({ state, view, ui, update, setUi }: PlannerApi) {
   const manual = state.planMode === "manual";
   const labels = view.labels;
   const change = changeText({ state, view });
-  const showStrength = !manual && state.strategy !== "even";
-  const showHold = !manual && state.strategy === "progression";
+  // Nothing to tune until a pacing is picked (DPA-10).
+  const picked = !manual && state.strategySet;
+  const showStrength = picked && state.strategy !== "even";
+  const showHold = picked && state.strategy === "progression";
   const hold = Math.min(state.holdUnits, view.maxHold);
   const warmUp = view.warmUp;
 
@@ -113,30 +115,8 @@ export default function Adjust({ state, view, ui, update, setUi }: PlannerApi) {
     if (next && !next.disabled) next.focus();
   });
 
-  // A click outside closes Adjust once the click has done its job (closing on pointerdown would
-  // move the page under the pointer). Where it landed is read before any handler redraws the page.
-  // The pace and warm-up words toggle Adjust themselves.
-  // setUi is read through a ref so a new function from Planner never re-adds the listeners mid-click.
-  const setUiRef = useRef(setUi);
-  setUiRef.current = setUi;
-  useEffect(() => {
-    if (!ui.adjustOpen) return;
-    let outside = false;
-    const read = (event: MouseEvent) => {
-      const target = event.target;
-      outside = target instanceof Element && !target.closest("#adjust, #w-pace, #w-warm");
-    };
-    const close = () => {
-      if (outside) setUiRef.current({ adjustOpen: false });
-      outside = false;
-    };
-    document.addEventListener("click", read, true);
-    document.addEventListener("click", close);
-    return () => {
-      document.removeEventListener("click", read, true);
-      document.removeEventListener("click", close);
-    };
-  }, [ui.adjustOpen]);
+  // A click outside never closes Adjust (DPA-10): it is the pacing step, open until its word or another word is
+  // tapped, Done or Escape.
 
   // Closing Adjust, turning the warm-up off, or a goal or unit change drops a draft and its error.
   const draftKey = warmDraftKey(ui.adjustOpen, state.warmUpEnabled, warmUp?.seconds, state.unit);
@@ -243,16 +223,16 @@ export default function Adjust({ state, view, ui, update, setUi }: PlannerApi) {
           Done
         </button>
       </div>
-      <div aria-label="Pacing" className="strats" role="group">
+      <div aria-label={manual || state.strategySet ? "Pacing" : "Pacing, none picked yet"} className="strats" role="group">
         {STRATEGIES.map((item) => {
-          const on = !manual && state.strategy === item.id;
+          const on = picked && state.strategy === item.id;
           return (
             <button
               aria-pressed={on}
               className={`strat${on ? " is-on" : ""}`}
               data-strategy={item.id}
               key={item.id}
-              onClick={() => update({ strategy: item.id, planMode: "generated" })}
+              onClick={() => update({ strategy: item.id, strategySet: true, planMode: "generated" })}
               type="button"
             >
               <Curve id={item.id} />

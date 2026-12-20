@@ -55,6 +55,7 @@ html[data-theme="dark"] {
   --num: #ff7a3d;
   --bar-slower: #dbe5f2;
   --bar-even: #7088a8;
+  --tag-ring: 2px; /* dark: a ring in the page colour so the light goal tag stands off light bars (DPA-10) */
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme]) {
@@ -76,5 +77,6 @@ html[data-theme="dark"] {
     --num: #ff7a3d;
     --bar-slower: #dbe5f2;
     --bar-even: #7088a8;
+    --tag-ring: 2px;
   }
 }

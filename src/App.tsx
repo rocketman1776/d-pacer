@@ -33,13 +33,7 @@ function ClerkPlanner() {
         garmin={signedIn ? <GarminBox /> : undefined}
         onPersist={isSignedIn ? persist : undefined}
         savedWorkouts={savedWorkouts}
-        signInButton={
-          <SignInButton>
-            <button className="btn btn-line" type="button">
-              Sign in
-            </button>
-          </SignInButton>
-        }
+        signIn={(button) => <SignInButton>{button}</SignInButton>}
         signedIn={signedIn}
       />
     </GarminLinkProvider>

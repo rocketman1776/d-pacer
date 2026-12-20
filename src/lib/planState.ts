@@ -29,11 +29,24 @@ export interface PlanState {
   unit: Unit;
   planMode: PlanMode;
   goalType: GoalType;
+  /**
+   * True once the runner has chosen a finish time or an average pace (DPA-10). While false the sentence shows the
+   * placeholder word "finishing" and neither Total time nor Average pace is pressed; `goalType` is then only a
+   * "finish" stand-in (the ruler and a typed goal default to a finish time, and set this). Older saved data
+   * without the field counts as chosen when it has a goal or a pace mode (see sanitizeState).
+   */
+  goalTypeSet: boolean;
   /** Goal finish time in seconds. */
   finishSeconds: number;
   /** Goal pace in seconds per display unit. */
   targetPace: number;
   strategy: Strategy;
+  /**
+   * True once the runner has picked a pacing (DPA-10). While false no pacing is chosen: the sentence shows a
+   * placeholder and the plan waits, and `strategy` is only a stand-in that nothing shows. State saved before
+   * this field has the pacing it was saved with and is read as picked (see sanitizeState).
+   */
+  strategySet: boolean;
   strength: number;
   holdUnits: number;
   /** Seconds per display unit; null means "use the goal pace". */
@@ -70,9 +83,11 @@ export const DEFAULT_STATE: PlanState = {
   unit: "mi",
   planMode: "generated",
   goalType: "finish",
+  goalTypeSet: false,
   finishSeconds: 0,
   targetPace: 0,
   strategy: "even",
+  strategySet: false,
   strength: 5,
   holdUnits: 2,
   manualPaces: [],
@@ -105,13 +120,29 @@ export function raceLabel(state: Pick<PlanState, "race" | "customDistance" | "cu
 
 /**
  * The goal finish time the plan is built for. In pace mode a finish time the pace was made
- * from still counts while the pace is unchanged, so "in 3:30:00" → "averaging 8:01" keeps the
+ * from still counts while the pace is unchanged, so "in 3:30:00" → "at 8:01" keeps the
  * plan at 3:30:00 instead of 8:01 × 26.22 miles.
  */
 export function goalSecondsOf(state: PlanState) {
   const units = toUnits(raceMeters(state), state.unit);
   if (state.goalType === "finish") return state.finishSeconds;
-  return paceMatchesFinish(state, units) ? state.finishSeconds : state.targetPace * units;
+  return paceMatchesFinish(state, units) ? state.finishSeconds : finishForPace(state.targetPace, units);
+}
+
+/**
+ * The finish time a whole-second pace stands for (DPA-10). A pace like 9:39/mi covers every finish whose average
+ * rounds to 9:39, here 29:57.3 to 30:00.4 on a 5K. When a whole-minute finish is among them, the pace means that
+ * one: 30:00, not 579 × 3.107 = 29:58.9, so the default paces give the default times back. Otherwise it is the
+ * exact pace × distance, as before. Either way the finish's average rounds to the pace, so switching finishing
+ * types never drifts.
+ */
+export function finishForPace(pace: number, units: number) {
+  if (!(pace > 0) || !(units > 0)) return 0;
+  const exact = pace * units;
+  let best = 0;
+  for (let finish = Math.ceil(((pace - 0.5) * units) / 60) * 60; finish < (pace + 0.5) * units; finish += 60)
+    if (Math.round(finish / units) === pace && (!best || Math.abs(finish - exact) < Math.abs(best - exact))) best = finish;
+  return Math.min(MAX_GOAL_SECONDS, best || exact);
 }
 
 function paceMatchesFinish(state: Pick<PlanState, "finishSeconds" | "targetPace">, units: number) {
@@ -124,7 +155,7 @@ export function syncGoal(state: PlanState, goalType: GoalType): Pick<PlanState, 
   const unchanged = { finishSeconds: state.finishSeconds, targetPace: state.targetPace };
   if (!(units > 0)) return unchanged;
   const paceFromFinish = Math.min(MAX_PACE_SECONDS, Math.max(0, Math.round(state.finishSeconds / units)));
-  const finishFromPace = Math.min(MAX_GOAL_SECONDS, Math.round(state.targetPace * units));
+  const finishFromPace = Math.min(MAX_GOAL_SECONDS, Math.round(finishForPace(state.targetPace, units)));
   if (goalType === "finish") {
     // Pace is whole seconds, so converting it back would drift the finish time unless the pace was edited.
     return paceFromFinish === state.targetPace ? unchanged : { ...unchanged, finishSeconds: finishFromPace };
@@ -248,10 +279,10 @@ export function blankState(unit: Unit): PlanState {
   return { ...DEFAULT_STATE, unit, customUnit: unit, warmUpSeconds: Math.round(convertPace(600, "mi", unit)) };
 }
 
-/** True when there is nothing to clear: no distance, no goal, and the pacing at its defaults. */
+/** True when there is nothing to clear: no distance, no goal, and no pacing picked. */
 export function isBlankState(state: PlanState) {
   const blank = blankState(state.unit);
-  const keys = ["race", "goalType", "finishSeconds", "targetPace", "strategy", "strength", "holdUnits", "warmUpEnabled", "planMode"] as const;
+  const keys = ["race", "goalType", "goalTypeSet", "finishSeconds", "targetPace", "strategy", "strategySet", "strength", "holdUnits", "warmUpEnabled", "planMode"] as const;
   return keys.every((key) => state[key] === blank[key]) && state.manualPaces.length === 0;
 }
 
@@ -336,9 +367,16 @@ export function sanitizeState(raw: unknown): PlanState {
     unit,
     planMode: input.planMode === "manual" ? "manual" : "generated",
     goalType: input.goalType === "pace" ? "pace" : "finish",
+    // New data says whether the mode was chosen; older data counts as chosen when it has a goal or a pace mode.
+    goalTypeSet:
+      typeof input.goalTypeSet === "boolean"
+        ? input.goalTypeSet
+        : input.goalType === "pace" || Number(input.finishSeconds) > 0 || Number(input.targetPace) > 0,
     finishSeconds: Math.round(numberIn(input.finishSeconds, 0, MAX_GOAL_SECONDS, d.finishSeconds)),
     targetPace: Math.round(numberIn(input.targetPace, 0, MAX_PACE_SECONDS, d.targetPace)),
     strategy: isStrategy(input.strategy) ? input.strategy : d.strategy,
+    // New data says whether a pacing was picked; older data (no strategySet) keeps the pacing it was saved with.
+    strategySet: typeof input.strategySet === "boolean" ? input.strategySet : isStrategy(input.strategy),
     strength: Math.round(numberIn(input.strength, MIN_STRENGTH, MAX_STRENGTH, d.strength)),
     holdUnits: Math.round(numberIn(input.holdUnits, 1, MAX_DISTANCE, d.holdUnits)),
     manualPaces: Array.isArray(input.manualPaces) ? sanitizePaces(input.manualPaces) : [],
@@ -387,7 +425,7 @@ const PARAM_KEYS = {
   manualPaces: "mp",
   warmUpEnabled: "w",
   warmUpSeconds: "ws",
-} as const satisfies Record<Exclude<keyof PlanState, "warmUpSet" | "unitOrigin">, string>;
+} as const satisfies Record<Exclude<keyof PlanState, "warmUpSet" | "strategySet" | "goalTypeSet" | "unitOrigin">, string>;
 
 export function encodeState(state: PlanState) {
   const params = new URLSearchParams();
@@ -398,7 +436,8 @@ export function encodeState(state: PlanState) {
   }
   params.set(PARAM_KEYS.unit, state.unit);
   params.set(PARAM_KEYS.planMode, state.planMode);
-  params.set(PARAM_KEYS.goalType, state.goalType);
+  // An empty g= means no mode chosen yet (DPA-10).
+  params.set(PARAM_KEYS.goalType, state.goalTypeSet ? state.goalType : "");
   if (state.goalType === "finish") params.set(PARAM_KEYS.finishSeconds, String(state.finishSeconds));
   else {
     params.set(PARAM_KEYS.targetPace, String(state.targetPace));
@@ -408,9 +447,14 @@ export function encodeState(state: PlanState) {
     }
   }
   if (state.planMode === "generated") {
-    params.set(PARAM_KEYS.strategy, state.strategy);
-    params.set(PARAM_KEYS.strength, String(state.strength));
-    if (state.strategy === "progression") params.set(PARAM_KEYS.holdUnits, String(state.holdUnits));
+    // An empty s= means no pacing picked yet (DPA-10). It is written so the link is not read as an old one
+    // without s=, which keeps Steady pace (see linkHasPacing).
+    params.set(PARAM_KEYS.strategy, "");
+    if (state.strategySet) {
+      params.set(PARAM_KEYS.strategy, state.strategy);
+      params.set(PARAM_KEYS.strength, String(state.strength));
+      if (state.strategy === "progression") params.set(PARAM_KEYS.holdUnits, String(state.holdUnits));
+    }
     if (state.warmUpEnabled) {
       params.set(PARAM_KEYS.warmUpEnabled, "1");
       if (state.warmUpSet) params.set(PARAM_KEYS.warmUpSeconds, String(state.warmUpSeconds));
@@ -434,10 +478,30 @@ export function decodeState(search: string): PlanState | null {
   }
   // A versioned link says outright whether the warm-up was typed; an old one gets the legacy rule.
   if (Number(params.get(LINK_VERSION_KEY)) >= LINK_VERSION) raw.warmUpSet = params.has(PARAM_KEYS.warmUpSeconds);
+  raw.strategySet = linkHasPacing(params);
+  // g= names the mode (every link the app makes has one); an empty g= means none chosen yet. An old or
+  // hand-made link with no g= but a goal reads as chosen: a finish time (or the pace it names), so "in" / "at".
+  const g = params.get(PARAM_KEYS.goalType);
+  const hasGoal = (key: string) => Number(params.get(key)) > 0;
+  raw.goalTypeSet =
+    g === null ? hasGoal(PARAM_KEYS.finishSeconds) || hasGoal(PARAM_KEYS.targetPace) : g === "finish" || g === "pace";
   if (typeof raw.manualPaces === "string") {
     raw.manualPaces = raw.manualPaces === "" ? [] : raw.manualPaces.split(".");
   }
   return clampLink(sanitizeState(clampLinkInput(raw)));
+}
+
+/**
+ * Whether a link carries a pacing (DPA-10). s= says so (empty: none picked). A link with no s= at all picks none, except one that
+ * carries a goal: the race pages' "Build a plan" links (and any link made before DPA-10 without s=) send a
+ * goal and relied on Steady pace being the default, so they keep it.
+ */
+function linkHasPacing(params: URLSearchParams) {
+  // s= with a pacing id picks it; an empty s= picks none.
+  if (params.has(PARAM_KEYS.strategy)) return isStrategy(params.get(PARAM_KEYS.strategy));
+  if (params.get(PARAM_KEYS.planMode) === "manual") return false;
+  const goal = (key: string) => Number(params.get(key)) > 0;
+  return goal(PARAM_KEYS.finishSeconds) || goal(PARAM_KEYS.targetPace);
 }
 
 /** A link value over a limit is held at the limit (k=999 is 12); junk still gets the default. */

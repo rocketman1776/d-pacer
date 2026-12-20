@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { barScale, clockFor, paceText, unitWord } from "./format";
+import {
+  FLAG_LIFT,
+  FLAG_SIZE,
+  FLAG_TAG_GAP,
+  TRACK_PX,
+  barScale,
+  clockFor,
+  flagMeetsLine,
+  flagsNearTag,
+  paceText,
+  snugFlagBox,
+  unitWord,
+  type Box,
+} from "./format";
 
 // Elapsed times follow the One line mock (app.js `longRace`): a race of an hour or more shows hours on
 // every row, so the column lines up (0:08:01 … 3:30:00); a shorter race reads 25:30, never 0:25:30.
@@ -95,5 +108,76 @@ describe("unitWord", () => {
   it("names the unit under a bar", () => {
     expect(unitWord("mi")).toBe("mile");
     expect(unitWord("km")).toBe("km");
+  });
+});
+
+describe("checkpoint flags and the goal tag (DPA-10)", () => {
+  // A 174px track (as on the page) with the goal line at 57.1%, and the sticky tag 6-22px under the line at the left.
+  const track = (left: number): Box => ({ left, right: left + 48, top: 0, bottom: 174 });
+  const line = 174 - 0.571 * 174;
+  const tag: Box = { left: 0, right: 76, top: line + 6, bottom: line + 22 };
+  const gapTo = (a: Box, b: Box) => Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom);
+
+  it("sits a flag 3px over its bar, centred on it", () => {
+    expect(snugFlagBox(track(100), 50)).toEqual({ left: 117, right: 131, top: 87 - FLAG_LIFT - FLAG_SIZE, bottom: 87 - FLAG_LIFT });
+  });
+
+  it("hops only a flag the tag covers, and drops it back once the bar scrolls clear", () => {
+    // Mile 4 on a Finish faster marathon: its top sits about 38px under the line, so its flag would touch the tag.
+    const h = 34.9;
+    expect(flagsNearTag([{ row: 3, box: snugFlagBox(track(10), h) }], tag)).toEqual([3]);
+    // The same bar scrolled past the tag's right end plus the gap: snug again.
+    expect(flagsNearTag([{ row: 3, box: snugFlagBox(track(76 + FLAG_TAG_GAP - 17 + 1), h) }], tag)).toEqual([]);
+    // A bar far below the tag, or on or over the goal line, never hops.
+    expect(flagsNearTag([{ row: 1, box: snugFlagBox(track(10), 15) }, { row: 2, box: snugFlagBox(track(10), 57.1) }, { row: 5, box: snugFlagBox(track(10), 80) }], tag)).toEqual([]);
+  });
+
+  it("keeps every snug flag that does not hop at least 6px off the tag, at any bar height and scroll", () => {
+    for (let left = -60; left <= 140; left += 2)
+      for (let h = 28; h <= 88; h += 0.5) {
+        const box = snugFlagBox(track(left), h);
+        if (!flagsNearTag([{ row: 0, box }], tag).length) expect(gapTo(box, tag)).toBeGreaterThanOrEqual(FLAG_TAG_GAP);
+      }
+  });
+
+  it("puts a hopped flag over the goal line, at least 6px off the tag", () => {
+    const hopped = snugFlagBox(track(10), 57.1);
+    expect(hopped.bottom).toBeLessThan(line);
+    expect(gapTo(hopped, tag)).toBeGreaterThanOrEqual(FLAG_TAG_GAP);
+  });
+});
+
+describe("a flag never sits on the goal line (DPA-10)", () => {
+  const px = (pct: number) => (pct / 100) * TRACK_PX;
+  const pct = (p: number) => (p / TRACK_PX) * 100;
+  const line = 60; // % of the track: 104.4px up
+
+  it("hops a flag whose bar top is 3 to 14px under the line (it would straddle the line)", () => {
+    for (const under of [1, 3, 5, 8, 10, 14, 17])
+      expect(flagMeetsLine(pct(px(line) - under), line), `${under}px under`).toBe(true);
+  });
+
+  it("keeps a flag snug when its bar is well under the line, or reaches it", () => {
+    for (const under of [22, 25, 40]) expect(flagMeetsLine(pct(px(line) - under), line), `${under}px under`).toBe(false);
+    expect(flagMeetsLine(line, line)).toBe(false);
+    expect(flagMeetsLine(line + 5, line)).toBe(false);
+    expect(flagMeetsLine(40, null)).toBe(false);
+  });
+
+  it("leaves every flag at least 3px from the 1.5px line, snug or hopped, at any bar height", () => {
+    for (let lineAt = 28; lineAt <= 88; lineAt += 0.7)
+      for (let h = 28; h <= 88; h += 0.1) {
+        const linePx = px(Number(lineAt.toFixed(1)));
+        const hop = flagMeetsLine(h, lineAt);
+        const bottom = px(Number((hop ? Math.max(h, lineAt) : h).toFixed(1))) + FLAG_LIFT;
+        const clear = bottom >= linePx + 3 - 1e-9 || bottom + FLAG_SIZE <= linePx - 1.5 - 3 + 1e-9;
+        expect(clear, `line ${lineAt}% bar ${h.toFixed(1)}%`).toBe(true);
+      }
+  });
+
+  it("puts a line-hopped flag over the line, so it can never meet the tag that hangs under it", () => {
+    // The tag hangs 5px under the line (CSS margin-top), so anything wholly over the line is clear of it.
+    for (let h = 50; h < 60; h += 0.1)
+      if (flagMeetsLine(h, line)) expect(px(Math.max(h, line)) + FLAG_LIFT).toBeGreaterThan(px(line));
   });
 });

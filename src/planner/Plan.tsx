@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { formatDelta, formatDistance, type Unit } from "../lib/pace";
 import { splitPacePatch } from "./plan/editPace";
 import { clockFor, paceText } from "./plan/format";
@@ -10,8 +10,8 @@ import useGarminSend from "./useGarminSend";
 
 export type PlanProps = PlannerApi & {
   signedIn: boolean;
-  /** A Clerk-wrapped Sign in <button>; undefined when Clerk is off. */
-  signInButton?: ReactNode;
+  /** Wraps a button in Clerk's SignInButton; undefined when Clerk is off. */
+  signIn?: (button: ReactElement) => ReactNode;
   /** Set when a saved run is open: "Update <name>" and "Save as new". */
   activeRunName?: string;
   savedCount: number;
@@ -51,6 +51,27 @@ export default function Plan(props: PlanProps) {
   // The first time a plan shows, its rows set down in order (and the bars grow).
   const [hadPlan, setHadPlan] = useState(view.hasPlan);
   const [reveal, setReveal] = useState(false);
+  // Finish and Average pace share a line, Average pace on the right. When they can't fit side by side (a long finish
+  // time on a 320 phone), Average pace drops to its own line, still on the right.
+  const finishRef = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const row = finishRef.current;
+    if (!row) return;
+    const fit = () => {
+      const [big, avg] = [row.querySelector<HTMLElement>(".fig-big strong"), row.querySelector<HTMLElement>(".fig:not(.fig-big) strong")];
+      const label = row.querySelector<HTMLElement>(".fig:not(.fig-big) .fig-label");
+      if (!big || !avg || !label) return;
+      // Each figure keeps its own width either way, so this never flips back and forth.
+      const need = big.offsetWidth + Math.max(avg.offsetWidth, label.offsetWidth) + parseFloat(getComputedStyle(row).columnGap || "0");
+      setStacked(need > row.clientWidth);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(row);
+    document.fonts?.ready.then(fit, () => {});
+    return () => watch.disconnect();
+  });
   if (hadPlan !== view.hasPlan) {
     setHadPlan(view.hasPlan);
     setReveal(view.hasPlan);
@@ -115,9 +136,11 @@ export default function Plan(props: PlanProps) {
           <p>
             {!view.hasDistance
               ? "Pick a distance and type your goal. Your plan shows up right here, no button to press."
-              : state.goalType === "pace"
-                ? "Type your goal pace and the plan fills in."
-                : "Type your goal time and the plan fills in."}
+              : view.goalSeconds > 0
+                ? "Pick a pacing and the plan fills in."
+                : view.pacingSet
+                  ? `Type your goal ${state.goalType === "pace" ? "pace" : "time"} and the plan fills in.`
+                  : `Type your goal ${state.goalType === "pace" ? "pace" : "time"} and pick a pacing. The plan fills in.`}
           </p>
           <div aria-hidden="true" className="ghost">
             {[0, 1, 2, 3, 4, 5].map((k) => (
@@ -140,7 +163,7 @@ export default function Plan(props: PlanProps) {
   return (
     <section aria-labelledby="plan-title" className={`plan${reveal ? " reveal" : ""}`} id="plan" tabIndex={-1}>
       {head}
-      <div aria-live="polite" className="finish">
+      <div aria-live="polite" className={`finish${stacked ? " is-stacked" : ""}`} ref={finishRef}>
         <div className="fig fig-big">
           <span className="fig-label">{finishLabel}</span>
           <strong className="num">{T(view.finalTime)}</strong>
@@ -187,7 +210,7 @@ export default function Plan(props: PlanProps) {
         savedCount={props.savedCount}
         saving={props.saving}
         send={send}
-        signInButton={props.signInButton}
+        signIn={props.signIn}
         signedIn={props.signedIn}
         status={ui.status}
         statusUrl={ui.statusUrl}

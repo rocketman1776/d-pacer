@@ -12,7 +12,6 @@ function render(state: PlanState) {
       open
       touch={false}
       onSet={() => {}}
-      onMode={() => {}}
       onDragChange={() => {}}
       onType={() => {}}
       onDone={() => {}}
@@ -45,17 +44,12 @@ describe("Tuner: the suggested start (DPA-7)", () => {
   });
 });
 
-describe("Tuner: the Total time / Average pace tiles (DPA-7)", () => {
-  it("presses the tile for the goal's mode", () => {
-    const time = render(FIVE_K);
-    expect(tag(time, "mode-finish")).toContain('aria-pressed="true"');
-    expect(tag(time, "mode-pace")).toContain('aria-pressed="false"');
-    const pace = render({ ...FIVE_K, goalType: "pace" });
-    expect(tag(pace, "mode-finish")).toContain('aria-pressed="false"');
-    expect(tag(pace, "mode-pace")).toContain('aria-pressed="true"');
-    expect(time).toContain('role="group" aria-label="Set the goal as"');
-    expect(time).toMatch(/>Total time<\/button>/);
-    expect(time).toMatch(/>Average pace<\/button>/);
+describe("Tuner: switching between a finish time and a pace (DPA-7)", () => {
+  it("has no Total time / Average pace tiles of its own: they sit under the sentence (DPA-10)", () => {
+    const html = render(FIVE_K);
+    expect(html).not.toContain("tuner-modes");
+    expect(html).not.toContain('id="mode-finish"');
+    expect(html).not.toContain('id="mode-pace"');
   });
 
   it("switches with the sentence's conversion: a 30:00 5K is 9:39/mi", () => {

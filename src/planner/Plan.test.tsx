@@ -7,7 +7,10 @@ import Plan, { type PlanProps } from "./Plan";
 import { splitPacePatch } from "./plan/editPace";
 import type { PlannerUi } from "./types";
 
-const MARATHON: PlanState = { ...DEFAULT_STATE, race: "marathon", finishSeconds: 12600 };
+/** Most plans here have a pacing and a mode (finish time / average pace) picked; DEFAULT_STATE has neither (DPA-10). */
+const PICKED: PlanState = { ...DEFAULT_STATE, strategySet: true, goalTypeSet: true };
+
+const MARATHON: PlanState = { ...PICKED, race: "marathon", finishSeconds: 12600 };
 
 const UI: PlannerUi = { adjustOpen: false, planView: "table", showAll: false, activeRunId: "", status: "", statusUrl: "" };
 
@@ -52,8 +55,8 @@ describe("Plan", () => {
     expect(none).toContain('<section aria-labelledby="plan-title" class="plan" id="plan" tabindex="-1">');
     expect(text(none)).toContain("Pick a distance and type your goal. Your plan shows up right here, no button to press.");
     expect(none).not.toContain('class="actions"');
-    expect(text(render({ ...DEFAULT_STATE, race: "5k" }))).toContain("Type your goal time and the plan fills in.");
-    expect(text(render({ ...DEFAULT_STATE, race: "5k", goalType: "pace" }))).toContain("Type your goal pace and the plan fills in.");
+    expect(text(render({ ...PICKED, race: "5k" }))).toContain("Type your goal time and the plan fills in.");
+    expect(text(render({ ...PICKED, race: "5k", goalType: "pace" }))).toContain("Type your goal pace and the plan fills in.");
   });
 
   it("folds a marathon table to 10 rows, one fold line, the checkpoints and the last row", () => {
@@ -91,7 +94,7 @@ describe("Plan", () => {
   });
 
   it("splits a one-mile race into halves", () => {
-    const state: PlanState = { ...DEFAULT_STATE, race: "custom", customDistance: 1.005, finishSeconds: 480, strategy: "negative" };
+    const state: PlanState = { ...PICKED, race: "custom", customDistance: 1.005, finishSeconds: 480, strategy: "negative" };
     const html = render(state);
     expect(html).toContain('<span class="num">1</span><small class="num">0.5 mi</small>');
     expect(html).toContain('<span class="num">2</span><small class="num">0.5 mi</small>');
@@ -106,16 +109,25 @@ describe("Plan", () => {
     expect(text(html)).toContain(", easy first mile");
   });
 
-  it("signed out: Print pace band is the orange tile, Send to watch follows, and printing is free", () => {
+  it("signed out: Send to watch is the big tile and leads, Print pace band follows, and printing is free (DPA-10)", () => {
     const html = render(MARATHON);
     const print = html.indexOf('id="print-btn"');
     const watch = html.indexOf('id="send-watch"');
-    expect(print).toBeGreaterThan(-1);
-    expect(watch).toBeGreaterThan(print);
-    expect(html).toMatch(/class="btn btn-fill" data-action="print" id="print-btn"/);
-    expect(html).toMatch(/class="btn btn-line" data-action="watch-signin" id="send-watch"/);
+    expect(watch).toBeGreaterThan(-1);
+    expect(print).toBeGreaterThan(watch);
+    expect(html).toMatch(/class="btn btn-fill" data-action="watch-signin" id="send-watch"[^>]*>.*?Send to watch<\/button>/);
+    expect(html).toMatch(/class="btn btn-line" data-action="print" id="print-btn"/);
     expect(text(html)).toContain("Free to print, no account needed.");
     expect(text(html)).not.toContain("Save run");
+  });
+
+  it("signed out with Clerk: Send to watch is wrapped in the sign-in opener", () => {
+    const html = render(MARATHON, {
+      props: { signIn: (button) => <span className="clerk-signin">{button}</span> },
+    });
+    expect(html).toMatch(/<span class="clerk-signin"><button class="btn btn-fill" data-action="watch-signin" id="send-watch"/);
+    // No inline "Sign in to send…" prompt: the tap goes straight to sign-in.
+    expect(text(html)).not.toContain("Sign in to send");
   });
 
   it("signed in: Send to watch is the big tile and comes first", () => {
@@ -163,15 +175,16 @@ describe("Plan", () => {
     expect(html).toContain("<dt>Pacing</dt><dd>Custom</dd>");
   });
 
-  it("shows bars as one Tab stop with labelled buttons, and the checkpoint list", () => {
+  it("shows bars as one Tab stop with labelled buttons, and checkpoints as flags on them, not a list", () => {
     const html = render(MARATHON, { ui: { planView: "bars" } });
     expect(html.match(/class="bar[ "]/g)).toHaveLength(27);
     expect(html.match(/tabindex="0"/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Mile 1, 8:01 per mile, on goal pace, elapsed 0:08:01"');
-    expect(html).toContain('aria-label="Mile by mile bars. Use the arrow keys to move between miles." class="bars" role="group"');
+    expect(html).toContain('aria-label="Mile by mile bars. Flags mark checkpoints. Use the arrow keys to move between miles." class="bars"');
     expect(html).toContain('id="bar-pace"');
     expect(text(html)).toContain("Change this pace to switch to splits set by hand.");
-    expect(html).toContain('<h3 class="cps-h">Checkpoints</h3>');
+    expect(html).not.toContain('class="cps');
+    expect(html.match(/class="bar-flag"/g)).toHaveLength(9);
   });
 });
 
@@ -189,5 +202,15 @@ describe("splitPacePatch", () => {
     const state: PlanState = { ...MARATHON, planMode: "manual", manualPaces: [500, null, 470] };
     const patch = splitPacePatch(state, 27, 1, 455);
     expect(patch).toEqual({ manualPaces: [500, 455, 470, ...Array(24).fill(null)] });
+  });
+});
+
+describe("Plan with no pacing picked (DPA-10)", () => {
+  it("waits, asking for a pacing once the goal is there, and for both before", () => {
+    const goal = render({ ...DEFAULT_STATE, race: "marathon", finishSeconds: 12600 });
+    expect(text(goal)).toContain("Pick a pacing and the plan fills in.");
+    expect(goal).not.toContain('class="actions"');
+    expect(text(render({ ...DEFAULT_STATE, race: "5k" }))).toContain("Type your goal time and pick a pacing. The plan fills in.");
+    expect(text(render({ ...DEFAULT_STATE, race: "5k", goalType: "pace" }))).toContain("Type your goal pace and pick a pacing. The plan fills in.");
   });
 });

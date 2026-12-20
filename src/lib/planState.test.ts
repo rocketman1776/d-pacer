@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { planFor } from "./workouts";
-import { DEFAULT_STATE, convertUnit, decodeState, encodeState, raceMeters, sanitizeState, syncGoal, type PlanState } from "./planState";
+import {
+  DEFAULT_STATE,
+  blankState,
+  convertUnit,
+  decodeState,
+  encodeState,
+  finishForPace,
+  goalSecondsOf,
+  isBlankState,
+  raceMeters,
+  sanitizeState,
+  syncGoal,
+  type PlanState,
+} from "./planState";
+import { planView } from "./planView";
 import { convertPace, formatTime, manualPlan, resampleSources, toUnits } from "./pace";
 
 describe("sanitizeState", () => {
@@ -25,7 +39,7 @@ describe("sanitizeState", () => {
 
 describe("share links", () => {
   it("round-trips a generated plan", () => {
-    const state: PlanState = { ...DEFAULT_STATE, race: "marathon", strategy: "progression", holdUnits: 4, strength: 7 };
+    const state: PlanState = { ...DEFAULT_STATE, race: "marathon", strategy: "progression", strategySet: true, holdUnits: 4, strength: 7 };
     expect(decodeState(encodeState(state))).toEqual({ ...state, manualPaces: [] });
   });
 
@@ -328,5 +342,164 @@ describe("unit switch round trip (DPA-4)", () => {
         }
       },
     );
+  });
+});
+
+describe("no pacing picked (DPA-10)", () => {
+  const MARATHON: PlanState = { ...DEFAULT_STATE, race: "marathon", finishSeconds: 12600 };
+
+  it("starts with no pacing, and Start over has none either", () => {
+    expect(DEFAULT_STATE.strategySet).toBe(false);
+    expect(blankState("km").strategySet).toBe(false);
+    expect(isBlankState({ ...DEFAULT_STATE, strategySet: true })).toBe(false);
+  });
+
+  it("keeps the pacing of stored and saved states made before the flag", () => {
+    const { strategySet: _flag, ...old } = { ...MARATHON, strategy: "negative" as const };
+    expect(sanitizeState(old)).toMatchObject({ strategy: "negative", strategySet: true });
+    expect(sanitizeState({ ...MARATHON, strategySet: false }).strategySet).toBe(false);
+    expect(sanitizeState({ ...MARATHON, strategy: "nope" }).strategySet).toBe(false);
+  });
+
+  it("writes an empty s= for no pacing and reads it back as none, goal or not", () => {
+    const link = encodeState(MARATHON);
+    expect(new URLSearchParams(link).get("s")).toBe("");
+    expect(link).not.toMatch(/(^|&)k=/);
+    expect(decodeState(link)).toMatchObject({ strategy: "even", strategySet: false });
+  });
+
+  it("keeps the pacing a link names", () => {
+    expect(decodeState("?d=5k&m=generated&g=finish&t=1500&s=positive&k=4")).toMatchObject({ strategy: "positive", strategySet: true });
+  });
+
+  it("gives a link with no s= no pacing, unless it carries a goal (race pages, older links keep Steady pace)", () => {
+    expect(decodeState("?d=marathon&u=mi&m=generated&g=finish&t=")).toMatchObject({ strategySet: false });
+    expect(decodeState("?d=marathon&u=mi&m=generated&g=finish")).toMatchObject({ strategySet: false });
+    expect(decodeState("?d=marathon&u=mi&m=generated&g=finish&t=12600")).toMatchObject({ strategy: "even", strategySet: true });
+    expect(decodeState("?d=marathon&u=mi&m=generated&g=pace&p=480")).toMatchObject({ strategy: "even", strategySet: true });
+  });
+
+  it("leaves splits set by hand alone", () => {
+    const manual: PlanState = { ...MARATHON, planMode: "manual", manualPaces: [480] };
+    const back = decodeState(encodeState(manual))!;
+    expect(back.planMode).toBe("manual");
+    expect(planView(back).hasPlan).toBe(true);
+  });
+
+  it("holds the plan back until a pacing is picked", () => {
+    expect(planView(MARATHON)).toMatchObject({ hasPlan: false, pacingSet: false });
+    expect(planView({ ...MARATHON, strategySet: true })).toMatchObject({ hasPlan: true, pacingSet: true });
+  });
+});
+
+describe("no mode chosen yet: finish time or average pace (DPA-10)", () => {
+  it("starts with none, and Start over has none either", () => {
+    expect(DEFAULT_STATE.goalTypeSet).toBe(false);
+    expect(blankState("km").goalTypeSet).toBe(false);
+    expect(isBlankState({ ...DEFAULT_STATE, goalTypeSet: true })).toBe(false);
+  });
+
+  it("reads older saved data as chosen when it has a goal or a pace mode", () => {
+    const { goalTypeSet: _flag, ...old } = { ...DEFAULT_STATE, race: "5k" as const, finishSeconds: 1500 };
+    expect(sanitizeState(old).goalTypeSet).toBe(true);
+    const { goalTypeSet: _f2, ...oldPace } = { ...DEFAULT_STATE, race: "5k" as const, goalType: "pace" as const };
+    expect(sanitizeState(oldPace).goalTypeSet).toBe(true);
+    const { goalTypeSet: _f3, ...oldBlank } = { ...DEFAULT_STATE, race: "5k" as const };
+    expect(sanitizeState(oldBlank).goalTypeSet).toBe(false);
+    expect(sanitizeState({ ...DEFAULT_STATE, goalTypeSet: false, finishSeconds: 1500 }).goalTypeSet).toBe(false);
+  });
+
+  it("writes an empty g= for none, and reads g=finish or g=pace as chosen (every older link has one)", () => {
+    const none = encodeState({ ...DEFAULT_STATE, race: "5k" });
+    expect(new URLSearchParams(none).get("g")).toBe("");
+    expect(decodeState(none)).toMatchObject({ goalType: "finish", goalTypeSet: false });
+    expect(decodeState("?d=marathon&u=mi&m=generated&g=finish&t=")).toMatchObject({ goalType: "finish", goalTypeSet: true });
+    expect(decodeState("?d=5k&u=mi&m=generated&g=pace&p=480")).toMatchObject({ goalType: "pace", goalTypeSet: true });
+    const chosen: PlanState = { ...DEFAULT_STATE, race: "5k", goalType: "pace", goalTypeSet: true, targetPace: 480 };
+    // An old or hand-made link with a time but no g= reads as a finish time, so the word says "in".
+    expect(decodeState("?d=5k&u=mi&m=generated&t=1500&s=even")).toMatchObject({ goalType: "finish", goalTypeSet: true, finishSeconds: 1500 });
+    expect(decodeState("?d=5k&u=mi&m=generated&s=even")).toMatchObject({ goalTypeSet: false });
+    expect(decodeState("?d=5k&u=mi&m=generated&g=&t=1500&s=even")).toMatchObject({ goalTypeSet: false });
+    expect(decodeState(encodeState(chosen))).toMatchObject({ goalType: "pace", goalTypeSet: true, targetPace: 480 });
+  });
+});
+
+describe("switching finishing types keeps the same goal (DPA-10)", () => {
+  const DEFAULTS = [
+    ["5k", "mi", 579, 1800],
+    ["5k", "km", 360, 1800],
+    ["10k", "mi", 579, 3600],
+    ["10k", "km", 360, 3600],
+    ["half", "mi", 549, 7200],
+    ["half", "km", 341, 7200],
+    ["marathon", "mi", 584, 15300],
+    ["marathon", "km", 363, 15300],
+  ] as const;
+  const flip = (state: PlanState): PlanState => {
+    const goalType = state.goalType === "finish" ? "pace" : "finish";
+    return { ...state, goalType, ...syncGoal(state, goalType) };
+  };
+
+  it.each(DEFAULTS)("%s in %s: the default pace %i is the default time %i, set either way, with no drift", (race, unit, pace, time) => {
+    // Pace set first (the ruler at the suggested pace): the plan's finish is the default time, not pace × distance.
+    let state: PlanState = { ...DEFAULT_STATE, race, unit, goalType: "pace", targetPace: pace, finishSeconds: 0 };
+    expect(goalSecondsOf(state)).toBe(time);
+    for (let k = 0; k < 4; k++) {
+      state = flip(state);
+      expect(state.goalType === "finish" ? state.finishSeconds : state.targetPace).toBe(state.goalType === "finish" ? time : pace);
+      expect(goalSecondsOf(state)).toBe(time);
+    }
+    // Time set first.
+    state = { ...DEFAULT_STATE, race, unit, goalType: "finish", finishSeconds: time, targetPace: 0 };
+    for (let k = 0; k < 4; k++) {
+      state = flip(state);
+      expect(state.targetPace).toBe(pace);
+      expect(state.finishSeconds).toBe(time);
+      expect(goalSecondsOf(state)).toBe(time);
+    }
+  });
+
+  it("round-trips any finish time to the second, however often it switches", () => {
+    for (const [race, unit] of [["5k", "mi"], ["5k", "km"], ["half", "mi"], ["marathon", "km"]] as const)
+      for (const time of [1500, 1799, 1800, 1803, 2345, 7199, 12600, 15300]) {
+        let state: PlanState = { ...DEFAULT_STATE, race, unit, goalType: "finish", finishSeconds: time, targetPace: 0 };
+        for (let k = 0; k < 6; k++) {
+          state = flip(state);
+          expect(goalSecondsOf(state), `${race} ${unit} ${time}`).toBe(time);
+        }
+      }
+  });
+
+  it("round-trips any pace to the second, and its finish averages back to it", () => {
+    for (const [race, unit] of [["5k", "mi"], ["10k", "km"], ["half", "mi"], ["marathon", "mi"], ["marathon", "km"]] as const) {
+      const units = toUnits(raceMeters({ ...DEFAULT_STATE, race }), unit);
+      for (let pace = 180; pace <= 900; pace += 7) {
+        let state: PlanState = { ...DEFAULT_STATE, race, unit, goalType: "pace", targetPace: pace, finishSeconds: 0 };
+        const goal = goalSecondsOf(state);
+        expect(Math.round(goal / units)).toBe(pace);
+        for (let k = 0; k < 4; k++) {
+          state = flip(state);
+          expect(state.targetPace, `${race} ${unit} ${pace}`).toBe(pace);
+          expect(Math.abs(goalSecondsOf(state) - goal)).toBeLessThanOrEqual(0.5);
+        }
+      }
+    }
+  });
+
+  it("only snaps a pace to a whole-minute finish that averages back to it; other paces keep pace × distance", () => {
+    const marathonMi = toUnits(42195, "mi");
+    expect(finishForPace(584, marathonMi)).toBe(15300);
+    expect(finishForPace(450, marathonMi)).toBeCloseTo(450 * marathonMi, 6);
+    expect(finishForPace(0, marathonMi)).toBe(0);
+  });
+
+  it("keeps the default goal across a unit switch, in both finishing types", () => {
+    const switchTo = (state: PlanState, unit: "mi" | "km"): PlanState => ({ ...state, ...convertUnit(state, unit), unit });
+    for (const [race, , pace, time] of DEFAULTS.filter(([, unit]) => unit === "mi")) {
+      const byPace = switchTo({ ...DEFAULT_STATE, race, unit: "mi", goalType: "pace", targetPace: pace, finishSeconds: 0 }, "km");
+      expect(goalSecondsOf(byPace), `${race} pace`).toBe(time);
+      const byTime = switchTo({ ...DEFAULT_STATE, race, unit: "mi", goalType: "finish", finishSeconds: time, targetPace: 0 }, "km");
+      expect(goalSecondsOf(byTime), `${race} time`).toBe(time);
+    }
   });
 });

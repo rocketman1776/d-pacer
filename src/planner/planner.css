@@ -175,6 +175,12 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
   letter-spacing: -0.02em;
   text-wrap: pretty;
 }
+/* One underline for the whole sentence, filled words, the goal and placeholders alike: solid, one thickness,
+   unbroken (DPA-10). Sizes are in the sentence's em; the goal's own font is 1.62 of it, so it divides them back. */
+.ol .sentence {
+  --ul: 0.085em; --ul-bold: 0.16em; --ul-gap: 0.16em;
+  --ul-color: var(--orange); --ul-empty: var(--line-ui);
+}
 .ol .word {
   display: inline;
   padding: 0 0.04em;
@@ -185,15 +191,27 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
   letter-spacing: inherit;
   color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: var(--orange);
-  text-decoration-thickness: 0.085em;
-  text-underline-offset: 0.16em;
+  text-decoration-color: var(--ul-color);
+  text-decoration-thickness: var(--ul);
+  text-underline-offset: var(--ul-gap);
+  /* The line runs under descenders ("pacing", "Steady") unbroken, as the goal's does. */
+  text-decoration-skip-ink: none;
   transition: text-decoration-thickness .15s, color .15s;
   min-height: 44px;
 }
-.ol .word:hover, .ol .word.is-open { text-decoration-thickness: 0.16em; }
-.ol .word:disabled { opacity: 1; color: var(--muted); text-decoration-color: var(--line-ui); text-decoration-style: dashed; }
-.ol .word.is-empty { color: var(--muted); text-decoration-style: dashed; text-decoration-color: var(--line-ui); font-weight: 500; }
+.ol .word:hover, .ol .word.is-open { text-decoration-thickness: var(--ul-bold); }
+/* Placeholder words ("distance", "finishing", "pacing") and words that are off: the same solid line, grey until
+   set, and thin even while their panel is open (the distance picker starts open), so every placeholder matches. */
+.ol .word:disabled, .ol .word.is-empty { text-decoration-color: var(--ul-empty); text-decoration-thickness: var(--ul); }
+.ol .word:disabled { opacity: 1; color: var(--muted); }
+.ol .word.is-empty { color: var(--muted); font-weight: 500; }
+@media (hover: hover) {
+  .ol .word.is-empty:not(:disabled):hover { text-decoration-thickness: var(--ul-bold); }
+}
+/* "finishing" while its tiles wait for a pick: still a placeholder, but the runner's turn, so its line takes the
+   accent at the normal thickness: colour alone carries the cue, every underline the same weight (DPA-10). Hover
+   still thickens it, as it does every word. */
+.ol .word-mode.is-empty.is-open { text-decoration-color: var(--ul-color); text-decoration-thickness: var(--ul); }
 .ol .word-sm { font-weight: 600; }
 /* A word and the comma or full stop after it share a line; the word itself can still wrap. When the
    word fills a line by itself, its mark hangs a few pixels into the gutter (as hanging punctuation
@@ -215,21 +233,29 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
   padding: 0;
   margin: 0;
   border: 0;
-  /* The line thickens on focus (0.06em → 0.1em) into room the padding keeps, so focus and blur never
-     reflow the sentence (DPA-7). The empty goal's dashes thicken the same way. */
-  border-bottom: 0.06em solid var(--orange);
-  padding-bottom: 0.04em;
+  /* The words' line, painted as an inset shadow at the bottom of room the padding keeps, so thickening on focus
+     never reflows the sentence (DPA-7). Browsers draw a word's underline rounded to the nearest whole pixel, so
+     the goal's line rounds the same way and matches it exactly; a border would round down instead. */
+  --ul-goal: round(nearest, calc(var(--ul) / 1.62), 1px);
+  --ul-goal-bold: round(nearest, calc(var(--ul-bold) / 1.62), 1px);
+  --ul-goal-color: var(--ul-color);
+  padding-bottom: var(--ul-goal-bold);
+  box-shadow: inset 0 calc(-1 * var(--ul-goal)) 0 var(--ul-goal-color);
   border-radius: 0;
   background: transparent;
   color: var(--num);
   caret-color: var(--orange);
   cursor: pointer;
-  transition: border-bottom-width .15s, padding-bottom .15s;
+  transition: box-shadow .15s;
 }
-.ol .goal:focus { outline: none; border-bottom-width: 0.1em; padding-bottom: 0; cursor: text; }
+/* Older browsers without round(): the unrounded size, within a fraction of a pixel of the words' line. */
+@supports not (width: round(nearest, 1px, 1px)) {
+  .ol .goal { --ul-goal: calc(var(--ul) / 1.62); --ul-goal-bold: calc(var(--ul-bold) / 1.62); }
+}
+.ol .goal:focus { outline: none; box-shadow: inset 0 calc(-1 * var(--ul-goal-bold)) 0 var(--ul-goal-color); cursor: text; }
 .ol .goal:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px; }
 .ol .goal::placeholder { color: var(--muted); font-weight: 600; opacity: 1; }
-.ol .goal-wrap.is-empty .goal { border-bottom-style: dashed; border-bottom-color: var(--line-ui); }
+.ol .goal-wrap.is-empty .goal { --ul-goal-color: var(--ul-empty); }
 .ol .goal-wrap.is-disabled .goal { opacity: 1; cursor: not-allowed; }
 .ol .measure { position: absolute; left: 0; top: 0; visibility: hidden; white-space: pre; padding: 0; }
 .ol .goal-unit { font-size: 0.5em; font-weight: 600; color: var(--muted); margin-left: 0.12em; letter-spacing: 0; }
@@ -265,14 +291,34 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
 .ol .tuner-done { flex: none; }
 .ol .tuner-btns { display: flex; gap: 6px; flex: none; }
 .ol .tuner-type { display: none; }
-/* Total time / Average pace: the same switch as "in" / "averaging" in the sentence (DPA-7). */
-.ol .tuner-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+/* Total time / Average pace: the same switch as "in" / "at" in the sentence (DPA-7), under the sentence
+   once "in" or the time has been tapped (DPA-10). Appearing, their space opens and they wipe in. */
+.ol .goal-modes-slot { display: grid; grid-template-rows: 1fr; }
+.ol .goal-modes-clip { min-height: 0; }
+.ol .goal-modes-slot.is-opening .goal-modes-clip, .ol .goal-modes-slot.is-closing .goal-modes-clip { overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .ol .goal-modes-slot.is-opening { animation: modes-open .42s cubic-bezier(.2,.7,.2,1) both; }
+  .ol .goal-modes-slot.is-opening .tuner-modes { animation: set-down .42s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes modes-open { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
+  /* Closing (a pick, another word): the space folds and the tiles fade, as the ruler leaves. */
+  .ol .goal-modes-slot.is-closing { animation: modes-close .2s ease-in both; }
+  .ol .goal-modes-slot.is-closing .tuner-modes { animation: tuner-out .2s ease-in both; }
+  @keyframes modes-close { from { grid-template-rows: 1fr; } to { grid-template-rows: 0fr; } }
+}
+.ol .tuner-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
 .ol .tuner-mode {
   min-height: 48px; padding: 10px 12px; border: 1.5px solid var(--line-ui); border-radius: 12px;
   background: var(--paper); color: var(--ink); font-weight: 600; text-align: center;
 }
-.ol .tuner-mode:hover { background: var(--tint); }
 .ol .tuner-mode[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+/* No distance (a custom distance cleared after they appeared): grey like the unset words, neither tile pressed.
+   Muted text stays readable (4.5:1 or more); the grey border keeps 3:1. */
+.ol .tuner-mode:disabled { opacity: 1; color: var(--muted); border-color: var(--line-ui); background: transparent; cursor: not-allowed; }
+/* Hover only on devices that really hover (no tint stuck on a tile after a tap), and only on the tile that is
+   not pressed, so the pressed tile always keeps its ink background and light text (DPA-10 fix 1). */
+@media (hover: hover) {
+  .ol .tuner-mode[aria-pressed="false"]:not(:disabled):hover { background: var(--tint); }
+}
 .ol .tuner.is-touch .tuner-type { display: inline-flex; }
 .ol .ruler { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; border: 1.5px solid var(--ink); border-radius: 14px; overflow: hidden; background: var(--paper); }
 .ol .ruler-step { width: 44px; height: 124px; border: 0; background: var(--tint); display: grid; place-items: center; color: var(--ink); }
@@ -400,7 +446,20 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
 .ol .plan:focus { outline: none; }
 .ol .plan-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ol .plan-title { margin: 0; font: 700 var(--fs-xl)/1.2 var(--display); letter-spacing: -0.015em; }
-.ol .finish { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 32px; margin: 18px 0 6px; }
+/* Finish on the left, Average pace on the right edge (in line with the unit toggle above). One grid, so the two
+   numbers share a baseline and the labels share a row; the vs-goal delta sits under Finish. */
+.ol .finish { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: baseline; column-gap: 16px; margin: 18px 0 6px; }
+.ol .finish .fig { display: contents; }
+.ol .finish .fig > * { grid-column: 1; justify-self: start; }
+.ol .finish .fig:not(.fig-big) > * { grid-column: 2; justify-self: end; text-align: right; }
+.ol .finish .fig-label { grid-row: 1; align-self: end; }
+.ol .finish .fig strong { grid-row: 2; white-space: nowrap; }
+.ol .finish .delta { grid-row: 3; }
+/* Too narrow for both side by side: Average pace takes its own line under Finish, still on the right edge. */
+.ol .finish.is-stacked { grid-template-columns: 1fr; }
+.ol .finish.is-stacked .fig:not(.fig-big) > * { grid-column: 1; }
+.ol .finish.is-stacked .fig:not(.fig-big) .fig-label { grid-row: 4; margin-top: 6px; }
+.ol .finish.is-stacked .fig:not(.fig-big) strong { grid-row: 5; }
 .ol .fig { display: grid; }
 .ol .fig-label { font-size: var(--fs-sm); color: var(--muted); }
 .ol .fig strong { font: 700 var(--fs-xl)/1.1 var(--display); font-stretch: var(--wide); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
@@ -600,8 +659,9 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
 /* The goal line sits over the bar tracks (20px label row above, 40px of number and unit below). */
 .ol .goal-line { position: absolute; left: 0; right: 0; top: 22px; bottom: 40px; pointer-events: none; z-index: 1; }
 .ol .goal-at { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1.5px dashed var(--ink); }
-/* Sticky so the tag stays at the left edge while the bars scroll; it sits just above the line. */
-.ol .goal-tag { position: sticky; left: 0; display: block; width: max-content; translate: 0 -100%; padding: 0 5px; border-radius: 4px 4px 4px 0; background: var(--ink); color: var(--bg); font-size: .6875rem; font-weight: 700; line-height: 16px; }
+/* Sticky so the tag stays at the left edge while the bars scroll; it sits just under the line, 5px clear of it
+   (DPA-10). At the lowest line (28% of the 174px track) it still ends about 28px above the bars' numbers. */
+.ol .goal-tag { position: sticky; left: 0; display: block; width: max-content; margin-top: 5px; padding: 0 5px; border-radius: 4px; background: var(--ink); color: var(--bg); font-size: .6875rem; font-weight: 700; line-height: 16px; box-shadow: 0 0 0 var(--tag-ring, 0) var(--bg); }
 .ol .bar {
   flex: 1 0 48px; min-width: 48px; display: grid; grid-template-rows: 20px minmax(0, 1fr) 22px 18px; justify-items: center;
   padding: 2px 0 0; border: 0; border-radius: 8px; background: none; font-size: .75rem; color: var(--muted);
@@ -616,6 +676,17 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
 .ol .bar-num { font-weight: 700; color: var(--ink); display: inline-flex; align-items: center; gap: 2px; padding-top: 3px; }
 .ol .bar-num svg { width: 12px; height: 12px; }
 .ol .bar-el { font-size: .6875rem; font-variant-numeric: tabular-nums; }
+/* A checkpoint's flag (DPA-10): snug over the bar it falls in, in the checkpoint orange. It stands just over the goal
+   line (.is-hop) while the sticky goal tag covers it, or when, snug, it would sit on the line. Both moves are instant:
+   a glide would carry it through the line (and, going up, into the tag). Bars stop at 88% of the
+   track, so a flag always fits under the pace label. */
+.ol .bar-flag { position: absolute; left: 50%; translate: -50% 0; display: block; width: 14px; height: 14px; color: var(--orange); pointer-events: none; }
+.ol .bar-flag svg { display: block; width: 14px; height: 14px; stroke-width: 2.4; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Growing bars: each flag lands once its bar has grown. */
+  .ol .grow .bar-flag { animation: flag-in 240ms ease-out both; animation-delay: calc(560ms + var(--i) * 22ms); }
+  @keyframes flag-in { from { opacity: 0; translate: -50% 4px; } to { opacity: 1; translate: -50% 0; } }
+}
 @media (prefers-reduced-motion: no-preference) {
   .ol .grow .bar-fill { animation: grow 720ms cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 22ms); }
   @keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
@@ -623,16 +694,16 @@ html:has(.ol), html:has(.ol) body { margin: 0; background: var(--bg); }
 .ol .detail { margin-top: 12px; border: 1.5px solid var(--ink); border-radius: 14px; padding: 6px 12px 12px; }
 .ol .detail-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ol .detail-h { margin: 0; flex: 1; text-align: center; font: 700 var(--fs-lg)/1.2 var(--display); font-stretch: 112%; }
+/* The picked (or hovered) bar's checkpoints, under its name; a quiet hint until a bar is picked. */
+.ol .detail-cp { display: flex; align-items: flex-start; justify-content: center; gap: 6px; margin: 2px 0 10px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); text-align: center; font-variant-numeric: tabular-nums; }
+.ol .detail-cp svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--orange); }
+.ol .detail-cp.is-hint { font-weight: 500; color: var(--muted); }
 .ol .detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
 .ol .detail-grid:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 560px) { .ol .detail-grid:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .ol .detail-grid label, .ol .dk { display: block; font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
 .ol .detail-grid strong { font: 700 var(--fs-lg)/1.2 var(--display); font-stretch: 112%; }
 .ol .bar-input { width: 100%; max-width: 7rem; min-height: 44px; padding: 0 10px; border: 1.5px solid var(--line-ui); border-radius: 8px; background: var(--paper); font-weight: 700; font-size: var(--fs-lg); }
-.ol .cps { margin-top: 18px; }
-.ol .cps-h { margin: 0 0 6px; font: 700 var(--fs-md) var(--display); font-stretch: 112%; }
-.ol .cps ul { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
-.ol .cps li { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; min-height: 42px; border-bottom: 1px solid var(--line); padding: 0 6px; border-left: 4px solid var(--orange); background: var(--tint); }
 .ol .cp-at { color: var(--muted); font-size: var(--fs-xs); }
 
 /* "in" is a short word: widen its tap area to 44 px without moving the text. */

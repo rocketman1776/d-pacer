@@ -11,9 +11,20 @@ export const fp = formatPace;
 /** A goal finish time: 25:30 under an hour, 3:30:00 over. */
 export const goalTime = (seconds: number) => formatTime(seconds, seconds >= 3600);
 
+/**
+ * The word before the goal (DPA-10): "in" a finish time, "at" an average pace, or the placeholder "finishing"
+ * while neither is chosen.
+ */
+export function modeWord(state: PlanState) {
+  if (!state.goalTypeSet) return "finishing";
+  return state.goalType === "pace" ? "at" : "in";
+}
+
 /** The words before and the underlined word for the pacing, at the end of the sentence. */
 export function strategyPhrase(state: PlanState): [string, string] {
   if (state.planMode === "manual") return ["with", "splits set by hand"];
+  // No pacing picked yet (DPA-10): a placeholder word, like "distance" and "h:mm:ss".
+  if (!state.strategySet) return ["with a", "pacing"];
   const phrases: Record<PlanState["strategy"], [string, string]> = {
     even: ["at a", "steady pace"],
     positive: ["with a", "fast start, easing off"],

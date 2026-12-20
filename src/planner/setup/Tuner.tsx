@@ -51,8 +51,6 @@ export interface TunerProps {
   touch: boolean;
   /** A new goal from the ruler, in seconds (a pace in pace mode). */
   onSet: (seconds: number) => void;
-  /** A tile picked: the same switch as tapping "in" or "averaging" in the sentence. */
-  onMode: (goalType: PlanState["goalType"]) => void;
   onDragChange: (dragging: boolean) => void;
   onType: () => void;
   onDone: () => void;
@@ -63,7 +61,7 @@ export interface TunerProps {
 type Phase = "hidden" | "entering" | "shown" | "leaving";
 
 /** Dial's ruler, slid in under the sentence. Stays in the page (hidden) so #tuner-help can describe the goal. */
-export default function Tuner({ state, view, open, touch, onSet, onMode, onDragChange, onType, onDone, onKeyDown, boxRef }: TunerProps) {
+export default function Tuner({ state, view, open, touch, onSet, onDragChange, onType, onDone, onKeyDown, boxRef }: TunerProps) {
   const [phase, setPhase] = useState<Phase>(open ? "shown" : "hidden");
   const spec = useMemo(
     () => (view.hasDistance ? rulerSpec(state, view) : null),
@@ -101,7 +99,7 @@ export default function Tuner({ state, view, open, touch, onSet, onMode, onDragC
   const visible = (open || phase !== "hidden") && spec != null;
 
   // While the ruler is open the help text never gets shorter, so a line leaving it ("Suggested start…" after
-  // the first move) doesn't move the tiles under it. A new window width measures afresh.
+  // the first move) doesn't move Type it and Done. A new window width measures afresh.
   const helpRef = useRef<HTMLParagraphElement>(null);
   const helpHold = useRef({ tallest: 0, width: 0 });
   useLayoutEffect(() => {
@@ -158,26 +156,6 @@ export default function Tuner({ state, view, open, touch, onSet, onMode, onDragC
             Done
           </button>
         </div>
-      </div>
-      <div className="tuner-modes" role="group" aria-label="Set the goal as">
-        <button
-          className="tuner-mode"
-          id="mode-finish"
-          type="button"
-          aria-pressed={!pace}
-          onClick={() => pace && onMode("finish")}
-        >
-          Total time
-        </button>
-        <button
-          className="tuner-mode"
-          id="mode-pace"
-          type="button"
-          aria-pressed={pace}
-          onClick={() => !pace && onMode("pace")}
-        >
-          Average pace
-        </button>
       </div>
     </div>
   );

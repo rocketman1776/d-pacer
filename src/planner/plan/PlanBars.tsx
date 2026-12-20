@@ -1,60 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { formatDelta } from "../../lib/pace";
 import type { PlanView } from "../../lib/planView";
-import { WORD, barScale, classify, clockFor, paceText, splitName, splitNum, unitTitle, unitWord } from "./format";
+import {
+  WORD,
+  barScale,
+  checkpointText,
+  checkpointsByRow,
+  classify,
+  flagMeetsLine,
+  flagsNearTag,
+  snugFlagBox,
+  clockFor,
+  paceText,
+  splitName,
+  splitNum,
+  unitTitle,
+  unitWord,
+} from "./format";
 import { FlagIcon, LeftIcon, RightIcon } from "./icons";
 import PaceInput from "./PaceInput";
-
-/** Checkpoints under the bars fold after this many. */
-const CP_FOLD = 12;
-
-function Checkpoints({ view }: { view: PlanView }) {
-  const [all, setAll] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const cps = view.checkpoints;
-  if (!cps.length) return null;
-  const T = clockFor(view);
-  const list = cps.length > CP_FOLD && !all ? cps.slice(0, CP_FOLD) : cps;
-  return (
-    <div className="cps">
-      <h3 className="cps-h">Checkpoints</h3>
-      <ul>
-        {list.map((cp) => (
-          <li key={`${cp.label}-${cp.units}`}>
-            <span className="cp-name">
-              {cp.label}
-              {cp.halfway && cp.label !== "Halfway" && (
-                <>
-                  {" "}
-                  <span className="tag tag-quiet">halfway</span>
-                </>
-              )}
-            </span>
-            <span className="cp-at num">{`${cp.units.toFixed(2)}\u00a0${view.unit}`}</span>
-            <strong className="num">{T(cp.elapsed)}</strong>
-          </li>
-        ))}
-      </ul>
-      {cps.length > CP_FOLD && (
-        <button
-          aria-expanded={all}
-          className="btn btn-line show-all"
-          data-action="cps-all"
-          id="cps-all"
-          onClick={() => {
-            setAll(!all);
-            // The button stays put, so focus does too; keep it in view as the list grows or shrinks.
-            requestAnimationFrame(() => buttonRef.current?.scrollIntoView({ block: "nearest", behavior: "auto" }));
-          }}
-          ref={buttonRef}
-          type="button"
-        >
-          {all ? "Show fewer checkpoints" : `Show all ${cps.length} checkpoints`}
-        </button>
-      )}
-    </div>
-  );
-}
 
 interface Cue {
   text: string;
@@ -83,6 +47,10 @@ export default function PlanBars({
   /** After a pick: focus the bar or the pace field, and bring the bar into view. */
   const after = useRef<{ focus: "bar" | "pace" | null } | null>(null);
   const [cue, setCue] = useState<Cue>({ text: "", left: false, right: false });
+  /** Rows whose flag the sticky goal tag covers at this scroll: they hop over the goal line until they scroll clear. */
+  const [hop, setHop] = useState<number[]>([]);
+  /** The runner has picked a bar this time: the checkpoint hint goes. */
+  const [touched, setTouched] = useState(false);
   const T = clockFor(view);
   const avg = view.averageGoal || view.finalAverage;
 
@@ -110,6 +78,38 @@ export default function PlanBars({
     setCue((prev) => (prev.text === text && prev.left === left && prev.right === right ? prev : { text, left, right }));
   }, [rows, labels.plural]);
 
+  // Which flags would touch the goal tag where it sits now. Each flag is measured at its snug place (from its bar's
+  // height, not where it is drawn), so a hop never feeds back into the next measure.
+  const dodge = useCallback(() => {
+    const sc = scrollRef.current;
+    const tag = sc?.querySelector<HTMLElement>(".goal-tag");
+    if (!sc || !tag) return setHop((prev) => (prev.length ? [] : prev));
+    const ring = parseFloat(getComputedStyle(tag).getPropertyValue("--tag-ring")) || 0;
+    const t = tag.getBoundingClientRect();
+    const box = { left: t.left - ring, right: t.right + ring, top: t.top - ring, bottom: t.bottom + ring };
+    const flags = [...sc.querySelectorAll<HTMLElement>(".bar-flag")].map((flag) => {
+      const bar = flag.closest<HTMLElement>(".bar")!;
+      const h = parseFloat(bar.querySelector<HTMLElement>(".bar-fill")!.style.height) || 0;
+      return { row: Number(bar.dataset.row), box: snugFlagBox(flag.parentElement!.getBoundingClientRect(), h) };
+    });
+    const next = flagsNearTag(flags, box);
+    setHop((prev) => (prev.length === next.length && prev.every((r, k) => r === next[k]) ? prev : next));
+  }, []);
+  const frame = useRef(0);
+  const dodgeSoon = useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(dodge);
+  }, [dodge]);
+  useEffect(() => {
+    window.addEventListener("resize", dodgeSoon);
+    // The tag's width changes once the web font lands.
+    document.fonts?.ready.then(dodgeSoon, () => {});
+    return () => {
+      cancelAnimationFrame(frame.current);
+      window.removeEventListener("resize", dodgeSoon);
+    };
+  }, [dodgeSoon]);
+
   useLayoutEffect(() => {
     const job = after.current;
     after.current = null;
@@ -122,6 +122,7 @@ export default function PlanBars({
       bar?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
     measure();
+    dodge();
   });
 
   useEffect(() => {
@@ -139,6 +140,7 @@ export default function PlanBars({
 
   const pick = (to: number, focus: "bar" | "pace" | null) => {
     const index = Math.max(0, Math.min(rows.length - 1, to));
+    setTouched(true);
     after.current = { focus };
     setPicked(index);
     // Picking the bar that is already picked does not re-render; run the follow-up now.
@@ -166,6 +168,17 @@ export default function PlanBars({
   const scale = barScale(rows.map((r) => r.pace), view.averageGoal);
   const row = rows[sel];
   const title = unitTitle(unit);
+  // Checkpoints, by the bar whose split holds them: one flag per bar (DPA-10).
+  const cpsByRow = checkpointsByRow(rows, view.checkpoints);
+  const flagged = cpsByRow.some((list) => list.length > 0);
+  const cpWords = (i: number) => (cpsByRow[i] ?? []).map((cp) => checkpointText(cp, T)).join(", ");
+  /** Where a bar's flag stands, as % of the track: snug on its bar, or just over the goal line while the sticky goal
+      tag covers it (then it drops back as it scrolls clear). */
+  /** A flag stands over the goal line when the tag covers it (at this scroll) or when, snug, it would sit on the line. */
+  const overLine = (i: number, h: number) => scale.goalLine != null && (hop.includes(i) || flagMeetsLine(h, scale.goalLine));
+  const flagBase = (i: number, h: number) => (overLine(i, h) ? Math.max(h, scale.goalLine!) : h);
+  // The card speaks for the picked bar only, so its title and checkpoint line always agree; hover just tints a bar.
+  const cpLine = cpsByRow[sel]?.length ? `${splitName(row, unit)} \u00b7 ${paceText(row.pace)}/${unit} \u00b7 ${cpWords(sel)}` : "";
 
   return (
     <>
@@ -186,16 +199,24 @@ export default function PlanBars({
           <span className="legend-note">{`Taller bar, faster ${labels.singular}`}</span>
         </figcaption>
         <div className={`bars-frame${cue.left ? " more-left" : ""}${cue.right ? " more-right" : ""}`} id="bars-frame">
-          <div className={`bars-scroll${reveal ? " grow" : ""}`} id="bars-scroll" onScroll={measure} ref={scrollRef}>
-            <div aria-label={`${title} by ${labels.singular} bars. Use the arrow keys to move between ${labels.plural}.`} className="bars" role="group">
+          <div className={`bars-scroll${reveal ? " grow" : ""}`} id="bars-scroll" onScroll={() => {
+              measure();
+              dodgeSoon();
+            }} ref={scrollRef}>
+            <div
+              aria-label={`${title} by ${labels.singular} bars.${flagged ? " Flags mark checkpoints." : ""} Use the arrow keys to move between ${labels.plural}.`}
+              className="bars"
+              role="group"
+            >
               {rows.map((r, i) => {
                 const cls = classify(r.pace, avg);
                 const h = scale.bar(r.pace);
                 const w = r.isPartial ? Math.max(30, r.distance * 100) : 100;
                 const on = i === sel;
+                const cps = cpWords(i);
                 return (
                   <button
-                    aria-label={`${splitName(r, unit)}, ${paceText(r.pace)} per ${labels.singular}, ${WORD[cls]}${r.warm ? ", easy" : ""}, elapsed ${T(r.elapsed)}`}
+                    aria-label={`${splitName(r, unit)}, ${paceText(r.pace)} per ${labels.singular}, ${WORD[cls]}${r.warm ? ", easy" : ""}, elapsed ${T(r.elapsed)}${cps ? `, checkpoint${cpsByRow[i].length > 1 ? "s" : ""} ${cps}` : ""}`}
                     aria-pressed={on}
                     className={`bar${on ? " is-sel" : ""}`}
                     data-action="bar"
@@ -213,6 +234,15 @@ export default function PlanBars({
                     <span className="bar-pace num">{paceText(r.pace)}</span>
                     <span className="bar-track">
                       <span className={`bar-fill ${cls}`} style={{ height: `${h.toFixed(1)}%`, width: `${w}%` }} />
+                      {cps && (
+                        <span
+                          aria-hidden="true"
+                          className={`bar-flag${overLine(i, h) ? " is-hop" : ""}`}
+                          style={{ bottom: `calc(${flagBase(i, h).toFixed(1)}% + 3px)` }}
+                        >
+                          <FlagIcon />
+                        </span>
+                      )}
                     </span>
                     <span className="bar-num num">
                       {r.isPartial && <FlagIcon />}
@@ -270,6 +300,19 @@ export default function PlanBars({
             <RightIcon />
           </button>
         </div>
+        {cpLine ? (
+          <p className="detail-cp" id="detail-cp">
+            <FlagIcon />
+            <span>{cpLine}</span>
+          </p>
+        ) : (
+          flagged &&
+          !touched && (
+            <p className="detail-cp is-hint" id="detail-cp">
+              Tap a flagged bar to see its checkpoint.
+            </p>
+          )
+        )}
         <div className="detail-grid">
           <div>
             <label htmlFor="bar-pace">{`Target pace /${unit}`}</label>
@@ -311,7 +354,6 @@ export default function PlanBars({
               : "Change this pace to switch to splits set by hand."}
         </p>
       </div>
-      <Checkpoints view={view} />
     </>
   );
 }

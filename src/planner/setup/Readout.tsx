@@ -24,9 +24,8 @@ export default function Readout({ view, goalType, goalText, parse, quiet }: Read
 
   return (
     <div className="readout" id="readout" aria-live={quiet ? "off" : "polite"}>
-      {!view.hasDistance ? (
-        <p className="hint">Pick a distance first.</p>
-      ) : !goalText ? (
+      {/* No distance: nothing here; the dashed distance word asks for one, and an empty readout takes no space. */}
+      {!view.hasDistance ? null : !goalText ? (
         <p className="hint">
           {pace
             ? "Type a goal pace, like 8:01 or 801, or tap it to drag."

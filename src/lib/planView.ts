@@ -87,6 +87,8 @@ export interface PlanView {
   oneUnitHalves: boolean;
   hasDistance: boolean;
   hasPlan: boolean;
+  /** A pacing is picked, or the splits are set by hand. */
+  pacingSet: boolean;
 }
 
 /** Everything the One line planner shows, from the plan state. `showAll` unfolds a long plan. */
@@ -191,7 +193,9 @@ export function planView(state: PlanState, showAll = false): PlanView {
     showWarmUpToggle: warmUp != null,
     oneUnitHalves: !manual && halves,
     hasDistance: totalMeters > 0,
-    hasPlan: splits.length > 0 && (goalSeconds > 0 || manual),
+    // A generated plan waits for a pacing to be picked (DPA-10); splits set by hand need none.
+    hasPlan: splits.length > 0 && (manual || (goalSeconds > 0 && state.strategySet)),
+    pacingSet: manual || state.strategySet,
   };
 }
 

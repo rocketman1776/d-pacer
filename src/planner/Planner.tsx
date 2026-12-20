@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import dpacerLogo from "../assets/dpacer-logo.webp";
 import dpacerLogoDark from "../assets/dpacer-logo-dark.webp";
 import { isBeta, storageKey } from "../lib/channel";
@@ -84,7 +84,7 @@ export default function Planner({
   savedWorkouts = [],
   onPersist,
   garmin,
-  signInButton,
+  signIn,
 }: {
   clerkEnabled?: boolean;
   signedIn?: boolean;
@@ -92,8 +92,8 @@ export default function Planner({
   onPersist?: (workouts: SavedWorkout[]) => Promise<void>;
   /** The Garmin box; only the Clerk planner passes it, since it needs Clerk's useAuth. */
   garmin?: ReactNode;
-  /** A Clerk-wrapped Sign in button, for Send to watch when signed out. */
-  signInButton?: ReactNode;
+  /** Wraps Send to watch in Clerk's SignInButton when signed out, so a tap opens sign-in. */
+  signIn?: (button: ReactElement) => ReactNode;
 }) {
   const [initial] = useState(initialState);
   const [state, setState] = useState(initial.state);
@@ -112,6 +112,8 @@ export default function Planner({
   const undoTimer = useRef<number | undefined>(undefined);
   const undoHeld = useRef(false);
   const [announce, setAnnounce] = useState("");
+  /** Goes up when a saved run is put on screen, so the sentence opens its steps as on a load (DPA-10). */
+  const [loadSeq, setLoadSeq] = useState(0);
   const { isDark, toggle: toggleTheme } = useTheme();
 
   // Saved runs: the server copy wins whenever it changes.
@@ -166,6 +168,8 @@ export default function Planner({
       const next: PlanState = { ...prev, ...patch };
       if (patch.unit && patch.unit !== prev.unit) Object.assign(next, convertUnit(prev, patch.unit, raceMeters(next)));
       if (patch.goalType && patch.goalType !== prev.goalType) Object.assign(next, syncGoal(next, patch.goalType));
+      // Picking a mode, or setting a goal (which defaults to a finish time), chooses the mode (DPA-10).
+      if (patch.goalType || (patch.finishSeconds ?? 0) > 0 || (patch.targetPace ?? 0) > 0) next.goalTypeSet = true;
       // Splits by hand start from the plan on screen.
       if (patch.planMode === "manual" && prev.planMode !== "manual" && patch.manualPaces === undefined) {
         next.manualPaces = manualFromPlan(prev);
@@ -294,6 +298,7 @@ export default function Planner({
   const openRun = (run: SavedWorkout) => {
     memoRef.current = null;
     commit(run.state);
+    setLoadSeq((n) => n + 1);
     setNotice(null);
     setSaving((current) => ({ ...current, open: false, error: "" }));
     setUi({ activeRunId: run.id, showAll: false, status: "", statusUrl: "" });
@@ -367,6 +372,7 @@ export default function Planner({
           {...api}
           after={<Adjust {...api} />}
           before={notices}
+          loadSeq={loadSeq}
           startOver={{
             canStartOver,
             onStartOver: startOver,
@@ -391,7 +397,7 @@ export default function Planner({
           onUpdateRun={() => void updateRun()}
           savedCount={workouts.length}
           saving={saving}
-          signInButton={signInButton}
+          signIn={signIn}
           signedIn={signedIn}
         />
         {signedIn && (

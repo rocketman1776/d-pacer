@@ -19,4 +19,5 @@ How you work:
 - Keep changes minimal and match existing component style.
 - Do the whole front-end task yourself. Start extra `ui` workers only when Big Brain's message says the user asked to swarm it.
 - Never commit, push or merge in git. Only Big Brain does that. If the user asks you to commit, push or merge, tell Big Brain and tell the user that Big Brain handles it.
+- Browser sweeps (many runs across races, pacings, widths or themes): split the runs across exactly 2 headless browsers running in parallel, never more (the M3 has only 4 fast cores), so frame timings stay trustworthy. Flag scroll sweeps run only when the flag or scroll code changes, and are 40 runs: 5K, 10K, half and marathon (mi) plus a 100K custom (km), each with all 4 pacings, at 375 and 1280, in dark mode only (the dark tag ring is the tightest case). Otherwise spot-check the known tricky cases. One browser only for a handful of runs. This is a standing rule, not swarming: it needs no extra workers.
 - Report back: files changed, what to playtest, anything you were unsure about.

@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react"
+import dpacerLogo from "../assets/dpacer-logo.webp"
+import dpacerLogoDark from "../assets/dpacer-logo-dark.webp"
+import ThemeToggle from "../components/ThemeToggle"
+import Footer from "../planner/Footer"
+import useTheme from "../lib/useTheme"
 import MapIntro from "./MapIntro"
 import { ingestJson } from "./parseExport"
 import { exportFiles, jsonFilesFrom, strengthSetsFrom } from "./readZip"
@@ -41,6 +46,7 @@ function usePhoneScale(): number {
 }
 
 export default function RecapApp() {
+  const { isDark, toggle: toggleTheme } = useTheme()
   const [phase, setPhase] = useState<"pick" | "reading" | "play" | "error">(
     "pick",
   )
@@ -262,8 +268,17 @@ export default function RecapApp() {
     )
   }
 
+  // The upload page only: the slides, the share dialog and the story/video exports return above and
+  // never include the footer.
   return (
-    <main className="recap-root theme-intro">
+    <div className="recap-root">
+      <header className="recap-top">
+        <a className="recap-logo" href={import.meta.env.BASE_URL}>
+          <img alt="DPACER home" className="recap-logo-img" height={51} src={isDark ? dpacerLogoDark : dpacerLogo} width={180} />
+        </a>
+        <ThemeToggle className="recap-icon-btn" isDark={isDark} onToggle={toggleTheme} />
+      </header>
+      <main className="recap-main">
       <form
         className="recap-upload"
         onSubmit={(event) => event.preventDefault()}
@@ -274,7 +289,7 @@ export default function RecapApp() {
         }}
       >
         <div className="recap-intro">
-          <p className="recap-kicker">DPACER · Yearly recap</p>
+          <p className="recap-kicker">Yearly recap</p>
           <h1>
             Your year in health,{" "}
             <br />
@@ -376,7 +391,9 @@ export default function RecapApp() {
           {message ? <p className="recap-note">{message}</p> : null}
         </div>
       </form>
-    </main>
+      </main>
+      <Footer />
+    </div>
   )
 }
 

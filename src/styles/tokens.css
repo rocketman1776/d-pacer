@@ -1,0 +1,82 @@
+/* One line colour and type tokens (DPA-5), shared by the planner (src/planner/planner.css) and the
+   recap page chrome (src/recap/recap.css). useTheme sets html[data-theme]; until it runs, the system
+   colour scheme picks the set, so the first paint is already right. */
+:root {
+  --display: "Archivo Variable", "Archivo", system-ui, sans-serif;
+  --text: "Archivo Variable", "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --wide: 125%;
+
+  /* Type scale (1.25 minor third on a 16 px base, plus the sentence) */
+  --fs-xs: 0.8125rem;  /* 13 */
+  --fs-sm: 0.9375rem;  /* 15 */
+  --fs-md: 1rem;       /* 16 */
+  --fs-lg: 1.25rem;    /* 20 */
+  --fs-xl: 1.5625rem;  /* 25 */
+  --fs-2xl: 2.4rem;    /* finish time */
+  --fs-hero: clamp(2rem, 1.15rem + 3.7vw, 3.75rem);
+}
+
+html[data-theme="light"], html:not([data-theme]) {
+  color-scheme: light;
+  --bg: #f8fafc;
+  --paper: #ffffff;
+  --tint: #e9f0f7;
+  --ink: #031e4d;
+  --muted: #4b6478;
+  --line: #d9e3eb;
+  --line-ui: #728698; /* ≥3:1 on --bg, --paper and --tint (DPA-5 L2) */
+  --orange: #f75f20;
+  --orange-ink: #b23c0a;
+  --on-orange: #031e4d;
+  --ahead: #17663f;
+  --behind: #b42318;
+  --focus: #031e4d;
+  --tick: #5f7389;
+  --num: #f75f20;
+  --bar-slower: #031e4d;
+  --bar-even: #56657a;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #031e4d;
+  --paper: #07275c;
+  --tint: #0d3169;
+  --ink: #eef3f7;
+  --muted: #a5bbcd;
+  --line: #1d4079;
+  --line-ui: #7393bd;
+  --orange: #f75f20;
+  --orange-ink: #ff9a66;
+  --on-orange: #031e4d;
+  --ahead: #7fdcaa;
+  --behind: #ffa198;
+  --focus: #ffb48c;
+  --tick: #8aa3c6;
+  --num: #ff7a3d;
+  --bar-slower: #dbe5f2;
+  --bar-even: #7088a8;
+  --tag-ring: 2px; /* dark: a ring in the page colour so the light goal tag stands off light bars (DPA-10) */
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #031e4d;
+    --paper: #07275c;
+    --tint: #0d3169;
+    --ink: #eef3f7;
+    --muted: #a5bbcd;
+    --line: #1d4079;
+    --line-ui: #7393bd;
+    --orange: #f75f20;
+    --orange-ink: #ff9a66;
+    --on-orange: #031e4d;
+    --ahead: #7fdcaa;
+    --behind: #ffa198;
+    --focus: #ffb48c;
+    --tick: #8aa3c6;
+    --num: #ff7a3d;
+    --bar-slower: #dbe5f2;
+    --bar-even: #7088a8;
+    --tag-ring: 2px;
+  }
+}

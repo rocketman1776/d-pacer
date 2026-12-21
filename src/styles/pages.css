@@ -1,0 +1,37 @@
+/* Privacy, terms and error pages in the One line look (DPA-9). The header, tokens and footer come from
+   planner.css; this file only adds the reading column and the 404/403 result card, all under .ol.page. */
+
+.ol.page { display: flex; flex-direction: column; }
+.ol.page > .top, .ol.page > .foot { width: 100%; }
+.ol .page-main { flex: 1 0 auto; width: 100%; max-width: 1240px; margin: 0 auto; padding: 8px 20px 48px; }
+
+.ol .doc { max-width: 40rem; }
+.ol .doc h1 {
+  margin: 24px 0 8px;
+  font: 800 var(--fs-hero)/1.05 var(--display);
+  font-stretch: var(--wide);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.ol .doc h2 { margin: 28px 0 8px; font: 700 var(--fs-lg)/1.25 var(--display); }
+.ol .doc p { margin: 0 0 12px; font-size: var(--fs-md); line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+.ol .doc .updated { color: var(--muted); font-size: var(--fs-sm); }
+.ol .doc a { font-weight: 600; text-decoration-thickness: 0.08em; }
+.ol .doc a:hover { text-decoration-thickness: 0.16em; }
+
+.ol .missed-code { margin: 24px 0 0; color: var(--orange-ink); font: 800 var(--fs-sm) var(--display); letter-spacing: 0.16em; }
+.ol .missed-page h1 { margin-top: 6px; }
+.ol .missed-card { margin: 8px 0 22px; border: 1.5px solid var(--line-ui); border-radius: 12px; overflow: hidden; background: var(--paper); }
+.ol .missed-head, .ol .missed-row {
+  display: grid;
+  grid-template-columns: 0.7fr 1.1fr 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+  font-variant-numeric: tabular-nums;
+}
+.ol .missed-head { background: var(--tint); color: var(--muted); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.ol .missed-row { border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.ol .missed-row.dropped { color: var(--behind); font-weight: 700; }
+.ol .missed-row span { min-width: 0; overflow-wrap: anywhere; }
+.ol .doc a.missed-home { display: inline-flex; align-items: center; text-decoration: none; font-weight: 700; }

@@ -50,8 +50,24 @@ describe("readWorkouts", () => {
   it("includes average pace and total time for a saved run", () => {
     const preview = savedRunPreview({ ...DEFAULT_STATE, race: "5k", finishSeconds: 30 * 60, strategy: "even" });
     expect(preview.distance).toBe("5K");
-    expect(preview.strategy).toBe("Even pace");
+    expect(preview.strategy).toBe("Steady pace");
     expect(preview.averagePace).toBe("9:39 /mi");
     expect(preview.totalTime).toBe("0:30:00");
+  });
+});
+
+describe("saved runs and unit switches (DPA-4)", () => {
+  it("leaves the device-only unit origin out of saved runs", () => {
+    const origin = {
+      unit: "mi" as const,
+      from: { targetPace: 601, warmUpSeconds: 601, manualPaces: [] },
+      out: { targetPace: 373, warmUpSeconds: 373, manualPaces: [] },
+    };
+    const state = { ...DEFAULT_STATE, unit: "km" as const, race: "half" as const, unitOrigin: origin };
+    const metadata = withWorkouts({}, [{ id: "a", name: "Half", savedAt: 1, state }]);
+    const stored = (metadata.workouts as { state: Record<string, unknown> }[])[0].state;
+    expect("unitOrigin" in stored).toBe(false);
+    expect(readWorkouts(metadata)[0].state.unitOrigin).toBeNull();
+    expect(readWorkouts({ workouts: [{ id: "a", name: "Half", savedAt: 1, state }] })[0].state.unitOrigin).toBeNull();
   });
 });

@@ -17,11 +17,12 @@ export const RACES = [
 
 export type RaceId = (typeof RACES)[number]["id"];
 
+/** The pacings in the order they are offered. Ids are saved in runs and links: never change them. */
 export const STRATEGIES: { id: Strategy; name: string; description: string }[] = [
-  { id: "even", name: "Even pace", description: "Hold one steady effort" },
-  { id: "positive", name: "Positive split", description: "Start faster, ease later" },
-  { id: "negative", name: "Negative split", description: "Finish faster than you start" },
-  { id: "progression", name: "Progression", description: "Increase pace in stages" },
+  { id: "even", name: "Steady pace", description: "One even effort the whole way" },
+  { id: "negative", name: "Finish faster", description: "Start easy, run the second half quicker" },
+  { id: "progression", name: "Speed up in steps", description: "Hold a pace, then step it up" },
+  { id: "positive", name: "Fast start, ease off", description: "Bank a little early, ease later" },
 ];
 
 export const MIN_DISTANCE = 1;
@@ -53,16 +54,27 @@ export function convertPace(secondsPerUnit: number, from: Unit, to: Unit) {
   return (secondsPerUnit * UNIT_METERS[to]) / UNIT_METERS[from];
 }
 
+/** A last split this short (10.001 km) is not a row of its own: it joins the split before it. */
+export const TINY_SPLIT = 0.01;
+
 export function segmentDistances(totalUnits: number): number[] {
   if (!(totalUnits > EPSILON)) return [];
   const rows = Math.ceil(totalUnits - EPSILON);
-  return Array.from({ length: rows }, (_, index) => Math.min(1, totalUnits - index));
+  const distances = Array.from({ length: rows }, (_, index) => Math.min(1, totalUnits - index));
+  if (distances.length > 1 && distances[distances.length - 1] < TINY_SPLIT + 1e-9) {
+    distances[distances.length - 2] += distances.pop()!;
+  }
+  return distances;
 }
 
-/** One mile or kilometer is two half splits, except even pace, which stays one segment. */
+/**
+ * A race that is a single split (1 mile, 1.005 miles, 1 km shown in miles) is two halves,
+ * so a non-even strategy has something to shape. Even pace stays one segment.
+ */
 function planDistances(totalUnits: number, strategy: Strategy): number[] {
-  if (strategy !== "even" && Math.abs(totalUnits - 1) <= 0.001) return [0.5, 0.5];
-  return segmentDistances(totalUnits);
+  const distances = segmentDistances(totalUnits);
+  if (strategy !== "even" && distances.length === 1) return [totalUnits / 2, totalUnits / 2];
+  return distances;
 }
 
 export function maxHoldUnits(totalUnits: number) {
@@ -92,10 +104,107 @@ function accumulate(distances: number[], paces: number[]): Split[] {
   });
 }
 
-/** Longest warm-up, in seconds, that still leaves a runnable pace for the rest of the race. */
-export function maxWarmUpSeconds(totalUnits: number, goalSeconds: number) {
-  if (!(totalUnits > 1 + EPSILON) || !(goalSeconds > 0)) return 0;
-  return Math.max(0, Math.floor(goalSeconds - (totalUnits - 1)));
+/** The slowest an easy first unit can be, seconds per unit: a 30:00 mile, an 18:38 km. */
+export const WALK_LIMIT: Record<Unit, number> = { mi: 1800, km: 1118 };
+
+export type WarmUpRange = {
+  /** Fastest allowed warm-up pace: the goal's average pace. */
+  min: number;
+  /** Slowest allowed warm-up pace, in whole seconds. */
+  max: number;
+  /** True when `max` is the walk limit rather than the rest-of-race limit. */
+  walk: boolean;
+  /** Slowest pace with no warning, in whole seconds: above it the rest averages over 5% faster than goal pace. */
+  warn: number;
+  /** The goal's average pace, seconds per unit. */
+  goalPace: number;
+};
+
+/**
+ * Pace range for the warm-up (easy first) unit, in seconds per display unit (DPA-8, Pace Designer).
+ * Offered only for races of 3 units or more with a goal. With N units, R = N − 1 and goal pace P:
+ * - fastest: P;
+ * - slowest: min(floor(P × (1 + 0.2 × R)), the walk limit), so the rest of the race never has to
+ *   average more than about 17% faster than goal pace;
+ * - a warning above floor(P × (1 + 0.05 × R)), where the rest averages over 5% faster.
+ * Without a unit there's no walk limit (only planFor's callers know it; it always passes one).
+ */
+export function warmUpRange(totalUnits: number, goalSeconds: number, unit?: Unit): WarmUpRange | null {
+  if (!(totalUnits >= 3 - EPSILON) || !(goalSeconds > 0)) return null;
+  const goalPace = goalSeconds / totalUnits;
+  const rest = totalUnits - 1;
+  const restLimit = Math.floor(goalPace * (1 + 0.2 * rest));
+  const walkLimit = unit ? WALK_LIMIT[unit] : Infinity;
+  return {
+    min: goalPace,
+    max: Math.min(restLimit, walkLimit),
+    walk: walkLimit < restLimit,
+    warn: Math.floor(goalPace * (1 + 0.05 * rest)),
+    goalPace,
+  };
+}
+
+/** The warm-up pace the plan uses: the saved pace held inside the range. */
+export function clampWarmUp(seconds: number, range: WarmUpRange) {
+  return Math.min(range.max, Math.max(range.min, seconds));
+}
+
+/** Warm-up pace when it's turned on with no value of its own: 10% slower than goal pace, capped. */
+export function defaultWarmUp(range: WarmUpRange) {
+  return Math.min(Math.round(range.goalPace * 1.1), range.max);
+}
+
+/** The average pace of the rest of the race, seconds per unit, after a warm-up unit at `warmUp`. */
+export function restPace(warmUp: number, totalUnits: number, goalSeconds: number) {
+  return (goalSeconds - warmUp) / (totalUnits - 1);
+}
+
+/**
+ * How much faster than goal pace the rest of the race averages, as a whole percent rounded up
+ * (Pace Designer, DPA-8): 4.98% says 5% and 5.01% says 6%. The 1e-6 keeps an exact whole number
+ * from going up one.
+ */
+export function fasterPercent(rest: number, goalPace: number) {
+  return Math.ceil((1 - rest / goalPace) * 100 - 1e-6);
+}
+
+/** The fastest pace after the warm-up split, seconds per unit, including a partial last split. */
+export function fastestAfterWarmUp(plan: Split[]) {
+  const rest = plan.slice(1);
+  return rest.length ? Math.min(...rest.map((split) => split.pace)) : null;
+}
+
+/**
+ * The warm-up as the planner shows and uses it, or null when it isn't offered.
+ * `seconds` is the pace in the field: what the runner typed (`set`), or else the default.
+ * `plan` is the pace the plan uses, and `limit` says why it's noted:
+ * - "held": a saved pace now past the slowest (the goal, distance or unit changed), planned at the slowest;
+ * - "floored": faster than goal pace, planned at goal pace;
+ * - "warn": planned as typed, but the rest of the race averages over 5% faster than goal pace.
+ */
+export function warmUpField(saved: number, set: boolean, totalUnits: number, goalSeconds: number, unit?: Unit) {
+  const range = warmUpRange(totalUnits, goalSeconds, unit);
+  if (!range) return null;
+  const seconds = set ? saved : defaultWarmUp(range);
+  const plan = clampWarmUp(seconds, range);
+  const limit: "held" | "floored" | "warn" | null =
+    seconds > range.max ? "held" : seconds < range.min ? "floored" : plan > range.warn ? "warn" : null;
+  return { range, seconds, plan, limit, rest: restPace(plan, totalUnits, goalSeconds) };
+}
+
+/**
+ * Whether a typed warm-up pace is refused (it is never saved): past the walk limit, or so slow the
+ * rest of the race couldn't keep up. "rest" is named first when both hold and the rest-of-race
+ * limit is the tighter one, so the runner learns the slowest pace that works.
+ */
+export function warmUpBlock(seconds: number, range: WarmUpRange): "walk" | "rest" | null {
+  if (!(seconds > range.max)) return null;
+  return range.walk ? "walk" : "rest";
+}
+
+/** The warm-up pace to hand to generatePlan (which holds it inside the range). */
+export function warmUpForPlan(saved: number, set: boolean, totalUnits: number, goalSeconds: number, unit?: Unit) {
+  return warmUpField(saved, set, totalUnits, goalSeconds, unit)?.seconds ?? saved;
 }
 
 export function generatePlan({
@@ -105,6 +214,7 @@ export function generatePlan({
   strength,
   holdUnits,
   warmUpSeconds,
+  unit,
 }: {
   totalUnits: number;
   goalSeconds: number;
@@ -114,6 +224,8 @@ export function generatePlan({
   holdUnits: number;
   /** Seconds for the first full unit. Omitted when the warm-up mile is off. */
   warmUpSeconds?: number;
+  /** The display unit, for the warm-up's walk limit. */
+  unit?: Unit;
 }): Split[] {
   const distances = planDistances(totalUnits, strategy);
   if (distances.length === 0 || !(goalSeconds > 0)) return [];
@@ -121,11 +233,12 @@ export function generatePlan({
   const intensity = strength / 100;
   const hold = Math.max(1, Math.min(holdUnits, maxHoldUnits(totalUnits)));
   const warmUpDistance = distances[0];
-  const warmUpLimit = maxWarmUpSeconds(totalUnits, goalSeconds);
+  const range = warmUpRange(totalUnits, goalSeconds, unit);
   const useWarmUp =
-    warmUpSeconds != null && warmUpSeconds > 0 && warmUpLimit > 0 && warmUpDistance >= 1 - EPSILON;
+    warmUpSeconds != null && warmUpSeconds > 0 && range != null && warmUpDistance >= 1 - EPSILON;
 
-  const lockedTime = useWarmUp ? Math.min(warmUpSeconds * warmUpDistance, warmUpLimit) : 0;
+  // The saved pace is kept as typed; the plan holds it inside the allowed range.
+  const lockedTime = useWarmUp ? clampWarmUp(warmUpSeconds, range) * warmUpDistance : 0;
   const freeDistances = useWarmUp ? distances.slice(1) : distances;
   const freeUnits = totalUnits - (useWarmUp ? warmUpDistance : 0);
   const freeGoal = goalSeconds - lockedTime;
@@ -165,6 +278,8 @@ export function elapsedAt(plan: Split[], units: number) {
 
 export interface Checkpoint {
   label: string;
+  /** True for the halfway point, whether it has its own row or shares one (10K, Half marathon). */
+  halfway: boolean;
   /** Distance in the display unit. */
   units: number;
   elapsed: number;
@@ -180,31 +295,28 @@ export function checkpoints(
 ): Checkpoint[] {
   if (plan.length === 0) return [];
 
-  const points: { label: string; meters: number }[] = [];
-  for (let meters = 5000; meters < totalMeters - 1; meters += 5000) {
-    points.push({ label: `${meters / 1000}K`, meters });
+  // A point within 50 m of the finish is the finish, not a checkpoint.
+  const points: { label: string; meters: number; halfway: boolean }[] = [];
+  for (let meters = 5000; meters < totalMeters - 50; meters += 5000) {
+    points.push({ label: `${meters / 1000}K`, meters, halfway: false });
   }
 
   if (!options?.every5k) {
     for (const checkpoint of NAMED_CHECKPOINTS) {
-      if (checkpoint.meters < totalMeters - 1) points.push({ ...checkpoint });
+      if (checkpoint.meters < totalMeters - 50) points.push({ ...checkpoint, halfway: false });
     }
 
     const halfway = totalMeters / 2;
     const sameAsHalfway = points.find(({ meters }) => Math.abs(meters - halfway) < 50);
-    if (sameAsHalfway) {
-      sameAsHalfway.label =
-        sameAsHalfway.label === "Half marathon" ? "Half Marathon" : `${sameAsHalfway.label} · halfway`;
-    } else {
-      points.push({ label: "Halfway", meters: halfway });
-    }
+    if (sameAsHalfway) sameAsHalfway.halfway = true;
+    else points.push({ label: "Halfway", meters: halfway, halfway: true });
   }
 
   return points
     .sort((a, b) => a.meters - b.meters)
-    .map(({ label, meters }) => {
+    .map(({ label, meters, halfway }) => {
       const units = toUnits(meters, unit);
-      return { label, units, elapsed: elapsedAt(plan, units) };
+      return { label, halfway, units, elapsed: elapsedAt(plan, units) };
     });
 }
 
@@ -212,17 +324,30 @@ export function checkpoints(
  * Carry manual paces across a unit or distance change: each new segment takes the
  * pace of the old segment covering its midpoint, converted to the new unit.
  */
+/**
+ * For each split in `toUnit`, the index of the `fromUnit` split it takes its pace from
+ * (the one under its midpoint). A split past the end of a short list (`count` splits)
+ * has no source: it stays blank and uses the fallback pace, like the splits it lies under.
+ */
+export function resampleSources(count: number, fromUnit: Unit, toUnit: Unit, totalMeters: number): (number | null)[] {
+  const distances = segmentDistances(toUnits(totalMeters, toUnit));
+  const lastFromSplit = Math.max(0, segmentDistances(toUnits(totalMeters, fromUnit)).length - 1);
+  return distances.map((distance, index) => {
+    const midpointMeters = (index + distance / 2) * UNIT_METERS[toUnit];
+    // The race's last split can end past its midpoint's unit when the units don't line up.
+    const source = Math.min(Math.floor(midpointMeters / UNIT_METERS[fromUnit]), lastFromSplit);
+    return source < count ? source : null;
+  });
+}
+
 export function resamplePaces(
   paces: (number | null)[],
   fromUnit: Unit,
   toUnit: Unit,
   totalMeters: number,
 ): (number | null)[] {
-  const distances = segmentDistances(toUnits(totalMeters, toUnit));
-  return distances.map((distance, index) => {
-    const midpointMeters = (index + distance / 2) * UNIT_METERS[toUnit];
-    const oldIndex = Math.floor(midpointMeters / UNIT_METERS[fromUnit]);
-    const old = paces[Math.min(oldIndex, paces.length - 1)];
+  return resampleSources(paces.length, fromUnit, toUnit, totalMeters).map((source) => {
+    const old = source == null ? null : paces[source];
     return old == null ? null : Math.round(convertPace(old, fromUnit, toUnit));
   });
 }
@@ -237,6 +362,12 @@ export function formatTime(totalSeconds: number, forceHours = false) {
     return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
   }
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+/** A pace as m:ss, never h:mm:ss: 99:59 stays 99:59 (formatTime would show 1:39:59). */
+export function formatPace(seconds: number) {
+  const rounded = Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : 0;
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}`;
 }
 
 /** Signed difference against a goal, e.g. "+1:12" or "−0:30". */

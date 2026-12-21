@@ -5,18 +5,36 @@
 export const SITE = "https://dpacer.app";
 const MILE = 1609.344;
 
-/** Same logo files the app uses; the build swaps in hashed URLs via setLogos. */
+/** Same logo files the app uses; the build swaps in hashed URLs via setLogos. One logo element whose image is
+    a CSS background picked by the theme, so a page load fetches only the logo it shows (the other only after a
+    theme switch), without relying on lazy-loading. Its 180:51 box is sized by CSS, so it never shifts. */
 let LOGOS = { light: "/dpacer-logo.png", dark: "/dpacer-logo.png" };
 export function setLogos(logos) {
   LOGOS = logos;
 }
 
+/** Self-hosted Archivo (the CSP allows fonts from 'self' only); the build swaps in the hashed file URL via setFont. */
+let FONT_URL = "/archivo-latin-wdth-normal.woff2";
+export function setFont(url) {
+  FONT_URL = url;
+}
+/** Where the site is served: "/" for live, "/beta/" for the beta copies. Every internal link and file follows it.
+    The beta copies are noindexed, so they carry no canonical, og:url or JSON-LD url pointing at the live page:
+    with noindex that would be a mixed signal. */
+let BASE = "/";
+export function setBase(base) {
+  BASE = base;
+}
+const isLive = () => BASE === "/";
+/** The canonical and og:url tags: live pages only. */
+const ownUrlTags = (url) => (isLive() ? { canonical: `<link rel="canonical" href="${url}" />\n`, og: `<meta property="og:url" content="${url}" />\n` } : { canonical: "", og: "" });
+
 const SUN = '<svg class="sun" aria-hidden="true" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/></svg>';
 const MOON = '<svg class="moon" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/></svg>';
 
 const headerHtml = () => `<header>
-<a class="logo-link" href="/" aria-label="DPACER"><img class="logo logo-light" src="${LOGOS.light}" alt="DPACER" width="180" height="51" /><img class="logo logo-dark" src="${LOGOS.dark}" alt="" width="180" height="51" /></a>
-<nav class="top"><a href="/">Race planner</a><a href="/recap/">Yearly recap</a><button id="theme" class="theme-button" type="button" aria-label="Switch to dark mode">${MOON}${SUN}</button></nav>
+<a class="logo-link" href="${BASE}" aria-label="DPACER"><span class="logo" role="img" aria-label="DPACER"></span></a>
+<nav class="top"><a href="${BASE}">Race planner</a><a href="${BASE}recap/">Yearly recap</a><button id="theme" class="theme-button" type="button" aria-label="Switch to dark mode">${MOON}${SUN}</button></nav>
 </header>`;
 
 
@@ -183,62 +201,70 @@ const durationWords = (seconds) => {
   return [h ? `${h} hr` : "", m ? `${m} min` : "", s ? `${s} sec` : ""].filter(Boolean).join(" ");
 };
 
-const css = `
+const TOKENS_LIGHT = "--bg:#f8fafc;--paper:#ffffff;--tint:#e9f0f7;--ink:#031e4d;--muted:#4b6478;--line:#d9e3eb;--line-ui:#728698;--orange:#f75f20;--on-orange:#031e4d;--focus:#031e4d;";
+const TOKENS_DARK = "--bg:#031e4d;--paper:#07275c;--tint:#0d3169;--ink:#eef3f7;--muted:#a5bbcd;--line:#1d4079;--line-ui:#7393bd;--orange:#f75f20;--on-orange:#031e4d;--focus:#ffb48c;";
+
+/** One line look (DPA-9): the planner's tokens, Archivo type, borders and buttons. The pages cannot import the app's CSS. */
+const css = () => `
+@font-face{font-family:"Archivo Variable";font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url(${FONT_URL}) format("woff2-variations");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--display:"Archivo Variable","Archivo",system-ui,sans-serif;--text:"Archivo Variable","Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;--wide:125%;${TOKENS_LIGHT}color-scheme:light}
+html[data-theme=dark]{${TOKENS_DARK}color-scheme:dark}
+@media (prefers-color-scheme:dark){html:not([data-theme]){${TOKENS_DARK}color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;color:#031e4d;background:#e9f0f7;line-height:1.55}
-.wrap{max-width:760px;margin:0 auto;padding:20px 20px 56px;background:#f8fafc;min-height:100vh;box-shadow:0 0 70px rgba(20,51,79,.13)}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
-.logo-link{display:block;width:180px;max-width:50%;line-height:0}
-.logo{display:block;width:100%;height:auto}
-.logo-dark{display:none}
-nav.top{display:flex;align-items:center}
-nav.top a{margin-left:14px;white-space:nowrap;color:#031e4d;font-weight:650;font-size:14px;text-decoration:none}
-.theme-button{display:grid;place-items:center;width:42px;height:42px;margin-left:14px;border:1px solid #dce5ed;border-radius:14px;background:#fff;color:#031e4d;cursor:pointer}
-.theme-button svg{width:20px;height:20px}
+body{margin:0;min-width:320px;font:400 1rem/1.5 var(--text);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px 56px;min-height:100vh}
+main,footer{max-width:760px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 8px}
+.logo-link{display:inline-flex;align-items:center;min-height:44px;width:180px;max-width:50%;line-height:0}
+.logo{display:block;width:100%;aspect-ratio:180/51;background:url(${LOGOS.light}) center/contain no-repeat;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+nav.top{display:flex;align-items:center;gap:4px}
+nav.top a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;white-space:nowrap;color:var(--ink);font-weight:600;font-size:.9375rem;text-decoration:underline;text-decoration-color:var(--line-ui);text-underline-offset:.2em}
+nav.top a:hover{text-decoration-color:var(--ink)}
+.theme-button{display:inline-grid;place-items:center;width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:var(--ink);cursor:pointer}
+.theme-button:hover{background:var(--tint)}
+.theme-button svg{width:22px;height:22px}
 .theme-button .sun{display:none}
-@media (max-width:520px){nav.top a{display:none}.theme-button{margin-left:0}}
-h1{font-size:clamp(28px,6vw,40px);line-height:1.1;margin:0 0 12px;letter-spacing:-.02em}
-h2{font-size:22px;margin:36px 0 10px}
+@media (max-width:520px){.logo-link{width:132px}nav.top a{display:none}}
+main{padding-top:24px}
+h1{font:600 clamp(2rem,1.3rem + 2.8vw,3rem)/1.15 var(--display);font-stretch:var(--wide);letter-spacing:-.02em;margin:0 0 14px;overflow-wrap:anywhere}
+h2{font:700 1.25rem/1.2 var(--display);font-stretch:112%;letter-spacing:-.01em;margin:40px 0 10px}
 p{margin:0 0 14px}
-.card{background:#fff;border-radius:18px;padding:18px;box-shadow:0 8px 30px rgba(20,51,79,.08);margin:18px 0}
+a{color:var(--ink);text-underline-offset:.18em}
+.card{margin:16px 0;overflow-x:auto}
+section.card{background:var(--paper);border:1.5px solid var(--line-ui);border-radius:12px;padding:18px;overflow:visible}
 .fields{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
-label{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#4a6788;margin-bottom:4px}
-input{width:76px;padding:11px 10px;border:1px solid #b9d2ea;border-radius:10px;font:inherit;font-size:18px;color:#031e4d}
+label{display:block;font-size:.8125rem;font-weight:600;color:var(--muted);margin-bottom:4px}
+input{width:88px;min-height:44px;padding:0 10px;border:1.5px solid var(--line-ui);border-radius:10px;background:var(--bg);font:inherit;font-size:1.125rem;font-variant-numeric:tabular-nums;color:var(--ink)}
 .result{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
-.result div{background:#4c94ff;border-radius:14px;padding:14px;color:#031e4d}
-.result span{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
-.result strong{font-size:28px}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{padding:9px 8px;text-align:left;border-bottom:1px solid #dbe6f1}
-th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#4a6788}
-td.num{font-variant-numeric:tabular-nums}
-.cta{display:inline-block;margin-top:6px;background:#031e4d;color:#fff;padding:13px 20px;border-radius:999px;font-weight:700;text-decoration:none}
-details{border-bottom:1px solid #dbe6f1;padding:12px 0}
-summary{font-weight:700;cursor:pointer}
+.result div{background:var(--tint);border-left:4px solid var(--orange);border-radius:4px;padding:12px 14px;color:var(--ink);min-width:0}
+.result span{display:block;font-size:.9375rem;font-weight:600;color:var(--muted)}
+.result strong{display:block;font:700 1.5625rem/1.1 var(--display);font-stretch:var(--wide);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+table{width:100%;border-collapse:collapse;font-size:1rem;border-top:2px solid var(--ink);font-variant-numeric:tabular-nums}
+th,td{padding:9px 6px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{font-size:.8125rem;font-weight:600;color:var(--muted)}
+td:first-child{font-weight:600}
+@media (max-width:520px){table{font-size:.9375rem}th,td{padding:9px 4px}}
+.cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin-top:6px;padding:8px 18px;border:1.5px solid var(--orange);border-radius:10px;background:var(--orange);color:var(--on-orange);font-weight:600;font-size:.9375rem;text-decoration:none}
+.cta:hover{background:#ff7438}
+details{border-bottom:1px solid var(--line);padding:12px 0}
+summary{font-weight:600;cursor:pointer;min-height:24px}
+details p{margin:8px 0 0}
 .links{display:flex;flex-wrap:wrap;gap:10px}
-.links a{background:#fff;border:1px solid #b9d2ea;border-radius:999px;padding:8px 14px;color:#031e4d;font-weight:650;text-decoration:none;font-size:14px}
-footer{margin-top:40px;font-size:13px;color:#4a6788}
-footer a{color:#4a6788}
-html[data-theme=dark] body{background:#141414;color:#e6e6e6}
-html[data-theme=dark] .wrap{background:#181818;box-shadow:0 0 70px rgba(0,0,0,.35)}
-html[data-theme=dark] .card{background:#202020;box-shadow:none;border:1px solid #333}
-html[data-theme=dark] th,html[data-theme=dark] td,html[data-theme=dark] details{border-color:#333}
-html[data-theme=dark] th,html[data-theme=dark] label,html[data-theme=dark] footer,html[data-theme=dark] footer a{color:#a0a0a0}
-html[data-theme=dark] input{background:#141414;color:#e6e6e6;border-color:#333}
-html[data-theme=dark] .result div{background:#f75f20;color:#031e4d}
-html[data-theme=dark] .links a{background:#202020;color:#e6e6e6;border-color:#333}
-html[data-theme=dark] nav.top a{color:#e6e6e6}
-html[data-theme=dark] .cta{background:#f75f20;color:#031e4d}
-html[data-theme=dark] .logo-light{display:none}
-html[data-theme=dark] .logo-dark{display:block}
-html[data-theme=dark] .theme-button{border-color:#333;background:#242424;color:#f75f20}
+.links a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1.5px solid var(--line-ui);border-radius:10px;color:var(--ink);font-weight:600;font-size:.9375rem;text-decoration:none}
+.links a:hover{background:var(--tint)}
+footer{margin-top:40px;padding-top:12px;border-top:1px solid var(--line);font-size:.9375rem;color:var(--muted)}
+footer a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--ink)}
+html[data-theme=dark] .logo{background-image:url(${LOGOS.dark})}
+@media (prefers-color-scheme:dark){html:not([data-theme]) .logo{background-image:url(${LOGOS.dark})}}
 html[data-theme=dark] .theme-button .moon{display:none}
 html[data-theme=dark] .theme-button .sun{display:block}
 `;
 
 function plannerLink(page, seconds) {
-  const params = new URLSearchParams({ d: page.id, u: "mi", m: "generated", g: "finish", t: String(seconds) });
-  return `${SITE}/?${params.toString()}`;
+  // An empty s= opens the planner with no pacing picked, so the runner picks one (DPA-10).
+  const params = new URLSearchParams({ d: page.id, u: "mi", m: "generated", g: "finish", t: String(seconds), s: "" });
+  return `${SITE}${BASE}?${params.toString()}`;
 }
 
 export function renderPage(page) {
@@ -276,7 +302,7 @@ export function renderPage(page) {
       "@context": "https://schema.org",
       "@type": "WebApplication",
       name: `DPACER ${page.name} pace calculator`,
-      url,
+      ...(isLive() ? { url } : {}),
       applicationCategory: "SportsApplication",
       operatingSystem: "Any",
       description: page.description,
@@ -295,8 +321,8 @@ export function renderPage(page) {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}/` },
-        { "@type": "ListItem", position: 2, name: `${page.name} pace calculator`, item: url },
+        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}${BASE}` },
+        { "@type": "ListItem", position: 2, name: `${page.name} pace calculator`, item: `${SITE}${BASE}${page.slug}/` },
       ],
     },
   ]
@@ -304,7 +330,7 @@ export function renderPage(page) {
     .join("\n");
 
   const otherLinks = PAGES.filter((p) => p.slug !== page.slug)
-    .map((p) => `<a href="/${p.slug}/">${esc(p.name)} pace calculator</a>`)
+    .map((p) => `<a href="${BASE}${p.slug}/">${esc(p.name)} pace calculator</a>`)
     .join("");
 
   const g = {
@@ -320,22 +346,21 @@ export function renderPage(page) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${esc(page.title)}</title>
 <meta name="description" content="${esc(page.description)}" />
-<link rel="canonical" href="${url}" />
-<meta property="og:type" content="website" />
+${ownUrlTags(url).canonical}<meta property="og:type" content="website" />
 <meta property="og:site_name" content="DPACER" />
 <meta property="og:title" content="${esc(page.title)}" />
 <meta property="og:description" content="${esc(page.description)}" />
-<meta property="og:url" content="${url}" />
-<meta property="og:image" content="${SITE}/og-image.png" />
+${ownUrlTags(url).og}<meta property="og:image" content="${SITE}/og-image.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="${SITE}/og-image.png" />
-<link rel="icon" href="/favicon.ico" sizes="48x48" />
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<script src="/seo-theme.js"></script>
-<style>${css}</style>
+<link rel="icon" href="${BASE}favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" sizes="192x192" href="${BASE}icon-192.png" />
+<link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png" />
+<script src="${BASE}seo-theme.js"></script>
+<link rel="preload" href="${FONT_URL}" as="font" type="font/woff2" crossorigin>
+<style>${css()}</style>
 ${jsonLd}
 </head>
 <body>
@@ -345,7 +370,7 @@ ${headerHtml()}
 <h1>${esc(page.h1)}</h1>
 <p>${esc(page.intro)}</p>
 
-<section class="card" aria-label="${esc(page.name)} pace calculator" id="calc" data-meters="${page.meters}" data-link="${SITE}/?d=${page.id}&amp;u=mi&amp;m=generated&amp;g=finish&amp;t=">
+<section class="card" aria-label="${esc(page.name)} pace calculator" id="calc" data-meters="${page.meters}" data-link="${SITE}${BASE}?d=${page.id}&amp;u=mi&amp;m=generated&amp;g=finish&amp;s=&amp;t=">
 <div class="fields">
 <div><label for="h">Hours</label><input id="h" type="number" inputmode="numeric" min="0" max="23" value="${g.h}" /></div>
 <div><label for="m">Minutes</label><input id="m" type="number" inputmode="numeric" min="0" max="59" value="${g.m}" /></div>
@@ -386,7 +411,7 @@ ${headerHtml()}
 
 <h2>Plan your ${esc(nm)} pacing strategy</h2>
 <p>A single average pace is only the start. DPACER builds a mile-by-mile or kilometer-by-kilometer plan from your goal time using any of these strategies, and lets you download or send the plan to your Garmin watch.</p>
-<p><a class="cta" href="${SITE}/">Open the DPACER race planner</a></p>
+<p><a class="cta" href="${SITE}${BASE}">Open the DPACER race planner</a></p>
 
 <h2>Frequently asked questions</h2>
 ${faqHtml}
@@ -395,9 +420,9 @@ ${goalLinks(page)}
 <h2>More pace calculators</h2>
 <div class="links">${otherLinks}</div>
 </main>
-<footer><a href="/">DPACER</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>
+<footer><a href="${BASE}">DPACER</a> · <a href="${BASE}privacy">Privacy</a> · <a href="${BASE}terms">Terms</a></footer>
 </div>
-<script src="/seo-calc.js" defer></script>
+<script src="${BASE}seo-calc.js" defer></script>
 </body>
 </html>
 `;
@@ -447,7 +472,7 @@ export const GOAL_PAGES = GOAL_LIST.map(([distance, slug, label, seconds]) => {
 function goalLinks(page) {
   const goals = GOAL_PAGES.filter((g) => g.race.id === page.id);
   if (!goals.length) return "";
-  const links = goals.map((g) => `<a href="/${g.slug}/">${esc(g.goalName)} pace</a>`).join("");
+  const links = goals.map((g) => `<a href="${BASE}${g.slug}/">${esc(g.goalName)} pace</a>`).join("");
   return `<h2>Popular ${esc(page.name)} goal times</h2>\n<div class="links">${links}</div>`;
 }
 
@@ -502,9 +527,9 @@ export function renderGoalPage(goal) {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}/` },
-        { "@type": "ListItem", position: 2, name: `${race.name} pace calculator`, item: `${SITE}/${race.slug}/` },
-        { "@type": "ListItem", position: 3, name: `${goalName} pace`, item: url },
+        { "@type": "ListItem", position: 1, name: "DPACER", item: `${SITE}${BASE}` },
+        { "@type": "ListItem", position: 2, name: `${race.name} pace calculator`, item: `${SITE}${BASE}${race.slug}/` },
+        { "@type": "ListItem", position: 3, name: `${goalName} pace`, item: `${SITE}${BASE}${goal.slug}/` },
       ],
     },
   ]
@@ -512,7 +537,7 @@ export function renderGoalPage(goal) {
     .join("\n");
 
   const siblings = GOAL_PAGES.filter((g) => g.race.id === race.id && g.slug !== goal.slug)
-    .map((g) => `<a href="/${g.slug}/">${esc(g.goalName)} pace</a>`)
+    .map((g) => `<a href="${BASE}${g.slug}/">${esc(g.goalName)} pace</a>`)
     .join("");
 
   return `<!doctype html>
@@ -522,22 +547,21 @@ export function renderGoalPage(goal) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}" />
-<link rel="canonical" href="${url}" />
-<meta property="og:type" content="website" />
+${ownUrlTags(url).canonical}<meta property="og:type" content="website" />
 <meta property="og:site_name" content="DPACER" />
 <meta property="og:title" content="${esc(title)}" />
 <meta property="og:description" content="${esc(description)}" />
-<meta property="og:url" content="${url}" />
-<meta property="og:image" content="${SITE}/og-image.png" />
+${ownUrlTags(url).og}<meta property="og:image" content="${SITE}/og-image.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="${SITE}/og-image.png" />
-<link rel="icon" href="/favicon.ico" sizes="48x48" />
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<script src="/seo-theme.js"></script>
-<style>${css}</style>
+<link rel="icon" href="${BASE}favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" sizes="192x192" href="${BASE}icon-192.png" />
+<link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png" />
+<script src="${BASE}seo-theme.js"></script>
+<link rel="preload" href="${FONT_URL}" as="font" type="font/woff2" crossorigin>
+<style>${css()}</style>
 ${jsonLd}
 </head>
 <body>
@@ -574,9 +598,9 @@ ${headerHtml()}
 ${faqHtml}
 
 <h2>More ${esc(race.name)} goal times</h2>
-<div class="links"><a href="/${race.slug}/">${esc(race.name)} pace calculator</a>${siblings}</div>
+<div class="links"><a href="${BASE}${race.slug}/">${esc(race.name)} pace calculator</a>${siblings}</div>
 </main>
-<footer><a href="/">DPACER</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>
+<footer><a href="${BASE}">DPACER</a> · <a href="${BASE}privacy">Privacy</a> · <a href="${BASE}terms">Terms</a></footer>
 </div>
 </body>
 </html>

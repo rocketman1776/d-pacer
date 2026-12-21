@@ -1,6 +1,9 @@
 import { STRATEGIES, UNIT_METERS, formatDistance, formatTime, type Split, type Unit } from "./pace";
 import type { PlanState } from "./planState";
 
+/** The most distinct-pace steps a watch workout takes (Garmin's limit). */
+export const MAX_SENT_STEPS = 100;
+
 /** Seconds per unit on either side of each split's pace for the watch's pace alert. */
 export const PACE_WINDOW_SECONDS = 10;
 
@@ -42,6 +45,20 @@ export function speedRange(pace: number, unit: Unit, windowSeconds = PACE_WINDOW
     low: Math.ceil((meters / (pace + windowSeconds)) * 1000),
     high: Math.ceil((meters / fastPace) * 1000),
   };
+}
+
+/**
+ * Speed range in m/s for a step sent to the watch, slow end first. The slow end is the pace
+ * plus the window, and the fast end is set so the middle of the range is exactly the step's
+ * speed: Garmin times a step at that middle speed, so the steps add up to the plan's finish.
+ * (speedRange's pace-symmetric window puts the middle a little fast.)
+ */
+export function centeredSpeedRange(pace: number, unit: Unit, windowSeconds = PACE_WINDOW_SECONDS) {
+  const meters = UNIT_METERS[unit];
+  const speed = meters / pace;
+  const halfWidth = Math.min(speed - meters / (pace + windowSeconds), speed / 2);
+  const round = (value: number) => Math.round(value * 1e6) / 1e6;
+  return { low: round(speed - halfWidth), high: round(speed + halfWidth) };
 }
 
 export function stepName(step: WorkoutStep, unit: Unit) {

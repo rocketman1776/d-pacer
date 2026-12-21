@@ -130,7 +130,7 @@ describe("Garmin return param", () => {
 describe("sendGarminWorkout", () => {
   const payload = {
     name: "Park 5K",
-    description: "Even pace · finish 25:00",
+    description: "Steady pace · finish 25:00",
     steps: [{ distanceMeters: 5000, speedLow: 3.226, speedHigh: 3.449, description: "0-5 km · 5:00/km, finish 25:00" }],
   };
 

@@ -8,7 +8,7 @@ export default function ForbiddenPage() {
   return (
     <ErrorSplitPage
       code="403"
-      detail="Please return back to the starting line."
+      detail="Please return to the starting line."
       result="Did Not Start (DNS)"
       title="You're not allowed to enter this race"
     />

@@ -6,7 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { PAGE_TITLES, pageTitle, type PageTitleKey } from "./src/lib/pageTitles.ts";
-import { GOAL_PAGES, PAGES, SITE, calcScript, renderGoalPage, renderPage, renderRobots, renderSitemap, setLogos, themeScript } from "./scripts/seo-pages.mjs";
+import { GOAL_PAGES, PAGES, SITE, calcScript, renderGoalPage, renderPage, renderRobots, renderSitemap, setBase, setFont, setLogos, themeScript } from "./scripts/seo-pages.mjs";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
@@ -157,30 +157,58 @@ function legalPageFiles(): Plugin {
   };
 }
 
-/** Static race-distance pages, sitemap, and robots.txt. Only the live build at / gets them. */
+/**
+ * The beta copy of a race page, so a beta visitor can try it: the beta CSP, "DPACER Beta" in the titles and
+ * noindex, as the other beta pages get from betaCspMeta, betaTitles and channelSeoMeta. The canonical stays on
+ * the live page. Analytics follow the same plugins as every other beta page.
+ */
+function betaRacePage(html: string) {
+  const policy = betaContentSecurityPolicy();
+  const head = [`<meta name="robots" content="noindex, nofollow" />`];
+  if (policy) head.push(`<meta http-equiv="Content-Security-Policy" content="${policy}" />`);
+  return html
+    .replace(/(<title>[^<]*)\| DPACER(<\/title>)/, "$1| DPACER Beta$2")
+    .replace(/(<meta property="og:title" content="[^"]*)\| DPACER(" \/>)/, "$1| DPACER Beta$2")
+    .replace("</head>", `${head.join("\n")}\n</head>`);
+}
+
+/**
+ * Static race-distance pages. The live build at / also writes the sitemap and robots.txt; the beta build at
+ * /beta/ writes noindexed copies of the pages (no sitemap or robots.txt) whose links and files stay on /beta/.
+ */
 function seoPages(): Plugin {
   return {
     name: "seo-pages",
     apply: "build",
     generateBundle() {
-      if ((process.env.BASE_PATH || "/") !== "/") return;
+      const base = process.env.BASE_PATH || "/";
+      if (base !== "/" && base !== "/beta/") return;
+      const beta = base === "/beta/";
+      setBase(base);
       // Use the app's own logos so the static pages match the planner in light and dark mode.
       const logoUrl = (file: string) => {
         const source = readFileSync(path.join(projectRoot, "src/assets", file));
         const hash = createHash("sha256").update(source).digest("hex").slice(0, 8);
         const fileName = `assets/seo-${file.replace(".webp", "")}-${hash}.webp`;
         this.emitFile({ type: "asset", fileName, source });
-        return `/${fileName}`;
+        return `${base}${fileName}`;
       };
       setLogos({ light: logoUrl("dpacer-logo.webp"), dark: logoUrl("dpacer-logo-dark.webp") });
-      for (const page of PAGES) {
-        this.emitFile({ type: "asset", fileName: `${page.slug}/index.html`, source: renderPage(page) });
+      // Archivo, the planner's typeface, as a hashed file: the CSP allows fonts from 'self' only.
+      const fontSource = readFileSync(path.join(projectRoot, "node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2"));
+      const fontName = `assets/seo-archivo-${createHash("sha256").update(fontSource).digest("hex").slice(0, 8)}.woff2`;
+      this.emitFile({ type: "asset", fileName: fontName, source: fontSource });
+      setFont(`${base}${fontName}`);
+      const page = (html: string) => (beta ? betaRacePage(html) : html);
+      for (const race of PAGES) {
+        this.emitFile({ type: "asset", fileName: `${race.slug}/index.html`, source: page(renderPage(race)) });
       }
       for (const goal of GOAL_PAGES) {
-        this.emitFile({ type: "asset", fileName: `${goal.slug}/index.html`, source: renderGoalPage(goal) });
+        this.emitFile({ type: "asset", fileName: `${goal.slug}/index.html`, source: page(renderGoalPage(goal)) });
       }
       this.emitFile({ type: "asset", fileName: "seo-calc.js", source: calcScript });
       this.emitFile({ type: "asset", fileName: "seo-theme.js", source: themeScript });
+      if (beta) return;
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: renderSitemap() });
       this.emitFile({ type: "asset", fileName: "robots.txt", source: renderRobots() });
     },
@@ -291,12 +319,35 @@ function channelSeoMeta(): Plugin {
   };
 }
 
+/**
+ * Dev and preview only: /recap (no slash) goes to /recap/, as the production host already does. Without this
+ * the dev server's SPA fallback serves the planner, which shows its 404 for /recap. The query string is kept.
+ */
+function recapSlash(): Plugin {
+  const redirect = (base: string) => (req: { url?: string }, res: { statusCode: number; setHeader(k: string, v: string): void; end(): void }, next: () => void) => {
+    const [pathname, query] = (req.url || "").split("?", 2);
+    if (pathname !== `${base}recap`) return next();
+    res.statusCode = 301;
+    res.setHeader("Location", `${base}recap/${query === undefined ? "" : `?${query}`}`);
+    res.end();
+  };
+  return {
+    name: "recap-slash",
+    configureServer(server) {
+      server.middlewares.use(redirect(server.config.base));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(redirect(server.config.base));
+    },
+  };
+}
+
 // Listen on this machine only. A host that must be reachable from outside (a container, Figma Make) sets HOST=0.0.0.0.
 const devHost = process.env.HOST || "localhost";
 
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
-  plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), cloudflareAnalytics(), googleAnalytics(), legalPageFiles(), react(), tailwindcss()],
+  plugins: [betaCspMeta(), betaTitles(), channelSeoMeta(), seoPages(), cloudflareAnalytics(), googleAnalytics(), legalPageFiles(), recapSlash(), react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(projectRoot, "src"),

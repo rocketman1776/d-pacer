@@ -24,8 +24,8 @@ importers:
         specifier: ^0.8.3
         version: 0.8.3
       html-to-image:
-        specifier: ^1.11.13
-        version: 1.11.13
+        specifier: ^2.0.1
+        version: 2.0.1
       mp4-muxer:
         specifier: ^5.2.2
         version: 5.2.2
@@ -654,8 +654,8 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
-  html-to-image@1.11.13:
-    resolution: {integrity: sha512-cuOPoI7WApyhBElTTb9oqsawRvZ0rHhaHwghRLlTuffoD1B2aDemlCruLeZrUIIdvG7gs9xeELEPm6PhuASqrg==}
+  html-to-image@2.0.1:
+    resolution: {integrity: sha512-LcNToxsW8xn9X6jNMip0iK1bxFTSsmVKXZSHG2Bc3dnZII7UcTRsST6MqaYaxyqOzuJclcgFUJxTDsN5UCtcAg==}
 
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
@@ -1345,7 +1345,7 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
-  html-to-image@1.11.13: {}
+  html-to-image@2.0.1: {}
 
   jiti@2.7.0: {}
 

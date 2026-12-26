@@ -9,7 +9,7 @@ export const PAGE_TITLES = {
   terms: "Terms of Use | DPACER",
   "403": "Access denied | DPACER",
   "404": "Page not found | DPACER",
-  recap: "Garmin Year in Review: Your Runs, Rides and More | DPACER",
+  recap: "Garmin Recap: Your Free Year in Review | DPACER",
 } as const;
 
 export type PageTitleKey = keyof typeof PAGE_TITLES;

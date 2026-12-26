@@ -350,11 +350,11 @@ ${ownUrlTags(url).canonical}<meta property="og:type" content="website" />
 <meta property="og:site_name" content="DPACER" />
 <meta property="og:title" content="${esc(page.title)}" />
 <meta property="og:description" content="${esc(page.description)}" />
-${ownUrlTags(url).og}<meta property="og:image" content="${SITE}/og-image.png" />
+${ownUrlTags(url).og}<meta property="og:image" content="${SITE}/og-image-v2.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:image" content="${SITE}/og-image.png" />
+<meta name="twitter:image" content="${SITE}/og-image-v2.png" />
 <link rel="icon" href="${BASE}favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/png" sizes="192x192" href="${BASE}icon-192.png" />
 <link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png" />
@@ -551,11 +551,11 @@ ${ownUrlTags(url).canonical}<meta property="og:type" content="website" />
 <meta property="og:site_name" content="DPACER" />
 <meta property="og:title" content="${esc(title)}" />
 <meta property="og:description" content="${esc(description)}" />
-${ownUrlTags(url).og}<meta property="og:image" content="${SITE}/og-image.png" />
+${ownUrlTags(url).og}<meta property="og:image" content="${SITE}/og-image-v2.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:image" content="${SITE}/og-image.png" />
+<meta name="twitter:image" content="${SITE}/og-image-v2.png" />
 <link rel="icon" href="${BASE}favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/png" sizes="192x192" href="${BASE}icon-192.png" />
 <link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png" />

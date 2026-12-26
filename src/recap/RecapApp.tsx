@@ -289,16 +289,16 @@ export default function RecapApp() {
         }}
       >
         <div className="recap-intro">
-          <p className="recap-kicker">Yearly recap</p>
+          <p className="recap-kicker">Garmin recap</p>
           <h1>
-            Your year in health,{" "}
-            <br />
-            in motion.
+            <span>Your Garmin recap:</span>{" "}
+            <span>your year in&nbsp;motion.</span>
           </h1>
           <p className="recap-detail">
-            Turn a year of Garmin workouts, steps, sleep, and heart data into a
-            story you can view your progress and share.
+            Turn a year of Garmin workouts, steps, sleep and heart data into a
+            year in review you can watch and share.
           </p>
+          <p className="recap-affil">A free DPACER tool, not affiliated with Garmin.</p>
           <p className="recap-privacy">
             <svg
               className="recap-lock"

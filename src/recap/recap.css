@@ -122,11 +122,13 @@ input {
 .recap-upload h1 {
   margin: 0;
   font-family: var(--display);
-  font-size: clamp(44px, 9vw, 68px);
+  font-size: clamp(34px, 4.6vw, 46px);
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1;
 }
+/* Each half of the heading wraps on its own, so a line never runs across the colon. */
+.recap-upload h1 span { display: block; text-wrap: balance; }
 
 .recap-detail {
   margin: 18px 0 0;
@@ -135,6 +137,8 @@ input {
   line-height: 1.45;
   max-width: 28rem;
 }
+
+.recap-affil { margin: 8px 0 0; color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; max-width: 28rem; }
 
 .recap-privacy {
   margin: 18px 0 0;
@@ -263,9 +267,9 @@ input {
   .recap-upload { display: flex; flex-direction: column; justify-content: flex-start; gap: 0; padding-top: 8px; }
   .recap-intro { display: contents; }
   .recap-kicker { order: 1; align-self: flex-start; margin-bottom: 8px; }
-  .recap-upload h1 { order: 2; font-size: clamp(36px, 11vw, 46px); }
-  .recap-upload h1 br { display: none; }
-  .recap-detail { order: 3; margin: 10px 0 14px; font-size: var(--fs-sm); line-height: 1.4; }
+  .recap-upload h1 { order: 2; align-self: flex-start; font-size: clamp(30px, 9.4vw, 44px); }
+  .recap-detail { order: 3; margin: 10px 0 0; font-size: var(--fs-sm); line-height: 1.4; }
+  .recap-affil { order: 3; align-self: flex-start; margin: 6px 0 14px; }
   .recap-card { order: 4; padding: 18px 16px; }
   .recap-privacy { order: 5; margin: 12px 0 0; max-width: none; font-size: var(--fs-xs); }
   .recap-back { order: 6; align-self: flex-start; margin: 0; padding: 4px 0; }

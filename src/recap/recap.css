@@ -46,7 +46,7 @@ input {
   width: 100%;
 }
 
-/* The planner's footer (DPA-9): quick-pace line, then Yearly recap, Privacy and Terms, as in the One line page. */
+/* The planner's footer (DPA-9): quick-pace line, then Garmin recap, Privacy and Terms, as in the One line page. */
 .recap-root > .foot {
   width: 100%;
   max-width: 960px;

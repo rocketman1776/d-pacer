@@ -1,4 +1,4 @@
-/** Page footer: the quick-pace calculator links (beta links its own copies), then Yearly recap, Privacy and Terms. */
+/** Page footer: the quick-pace calculator links (beta links its own copies), then Garmin recap, Privacy and Terms. */
 export default function Footer() {
   const base = import.meta.env.BASE_URL;
   return (
@@ -10,7 +10,7 @@ export default function Footer() {
         calculators.
       </p>
       <nav aria-label="Footer">
-        <a href={`${base}recap/`}>Yearly recap</a>
+        <a href={`${base}recap/`}>Garmin recap</a>
         <a href={`${base}privacy/`}>Privacy</a>
         <a href={`${base}terms/`}>Terms</a>
       </nav>

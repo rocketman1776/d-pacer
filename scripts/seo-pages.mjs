@@ -34,7 +34,7 @@ const MOON = '<svg class="moon" aria-hidden="true" fill="none" viewBox="0 0 24 2
 
 const headerHtml = () => `<header>
 <a class="logo-link" href="${BASE}" aria-label="DPACER"><span class="logo" role="img" aria-label="DPACER"></span></a>
-<nav class="top"><a href="${BASE}">Race planner</a><a href="${BASE}recap/">Yearly recap</a><button id="theme" class="theme-button" type="button" aria-label="Switch to dark mode">${MOON}${SUN}</button></nav>
+<nav class="top"><a href="${BASE}">Race planner</a><a href="${BASE}recap/">Garmin recap</a><button id="theme" class="theme-button" type="button" aria-label="Switch to dark mode">${MOON}${SUN}</button></nav>
 </header>`;
 
 

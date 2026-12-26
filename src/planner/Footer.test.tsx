@@ -21,7 +21,7 @@ describe("Footer", () => {
     expect(html).toMatch(/^<footer class="foot" id="footer">/);
     const base = "/";
     expect(html).toContain(
-      `<nav aria-label="Footer"><a href="${base}recap/">Yearly recap</a><a href="${base}privacy/">Privacy</a><a href="${base}terms/">Terms</a></nav>`,
+      `<nav aria-label="Footer"><a href="${base}recap/">Garmin recap</a><a href="${base}privacy/">Privacy</a><a href="${base}terms/">Terms</a></nav>`,
     );
   });
 
@@ -41,6 +41,6 @@ describe("Footer", () => {
       expect(html).toContain(`href="/beta/${slug}/"`);
       expect(html).not.toContain(`href="/${slug}/"`);
     }
-    expect(html).toContain('<a href="/beta/recap/">Yearly recap</a>');
+    expect(html).toContain('<a href="/beta/recap/">Garmin recap</a>');
   });
 });
